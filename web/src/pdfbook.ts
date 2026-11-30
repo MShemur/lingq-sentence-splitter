@@ -20,6 +20,7 @@ import { prefs } from './settings'
 import { ocr } from './gemini'
 import { arrange, asideWordOrder, noise, orderPrompt, parseOrder, tessWords, type Kind } from './ocrorder'
 import { log, logError } from './applog'
+import { getFile, headFile, inBackground, putFile, putIfNew, srvOn } from './srvfiles'
 import { pdfjsLib } from './importer/pdf'
 import { pagesLabel } from './importer/pdf'
 import type { Sent, WordRef } from './reader/session'
@@ -79,11 +80,73 @@ const docKey = (doc: string) => `${doc}/doc.pdf`
 const pageKey = (doc: string, i: number) => `${doc}/page_${i}.json`
 const LINKS = 'lessons.json'
 
+// --- server copy (server mode only, see srvfiles.ts): the same paths as Android, under pdf/ ---
+
+/** A file missing here, from the server (server mode): stored in IndexedDB too. null = none or no connection (logged). */
+async function pullBytes(key: string): Promise<Uint8Array | null> {
+  if (!srvOn()) return null
+  try {
+    const b = await getFile('pdf/' + key)
+    if (!b) return null
+    const u = new Uint8Array(await b.arrayBuffer())
+    await putKey(key, u.slice())
+    return u
+  } catch (e) { logError('srv', `PDF ${key} с сервера ✗`, e); return null }
+}
+
+async function pullText(key: string): Promise<string | null> {
+  if (!srvOn()) return null
+  try {
+    const b = await getFile('pdf/' + key)
+    if (!b) return null
+    const s = await b.text()
+    await putKey(key, s)
+    return s
+  } catch (e) { logError('srv', `${key} с сервера ✗`, e); return null }
+}
+
+/** Merges the list of PDF books on the server into this browser's (local entries win). A network error throws. */
+async function mergeLinks(): Promise<Record<string, PdfLink>> {
+  const b = await getFile('pdf/' + LINKS)
+  const server: Record<string, PdfLink> = b ? JSON.parse(await b.text()) : {}
+  const local = (await getKey<Record<string, PdfLink>>(LINKS)) ?? {}
+  const merged = { ...server, ...local }
+  await putKey(LINKS, merged)
+  return merged
+}
+
+// every read-modify-write of lessons.json (local register, server merge, server push) runs one after another
+let linksChain: Promise<unknown> = Promise.resolve()
+function queueLinks<T>(f: () => Promise<T>): Promise<T> {
+  const p = linksChain.then(f)
+  linksChain = p.catch(() => {})
+  return p
+}
+
+function pushLinks() {
+  queueLinks(async () => {
+    const merged = await mergeLinks()
+    await putFile('pdf/' + LINKS, JSON.stringify(merged), 'application/json')
+  }).catch((e) => logError('srv', 'список PDF-книг ✗', e))
+}
+
+// the server's list is merged once per session, in the background; link() awaits it only for a lesson not in the local list
+// (a failed merge is forgotten, so the next link() tries again)
+let linksReady: Promise<void> | null = null
+function startLinks(): Promise<void> {
+  linksReady ??= queueLinks(() => mergeLinks()).then(() => {}, (e) => {
+    linksReady = null
+    logError('srv', 'список PDF-книг с сервера ✗', e)
+  })
+  return linksReady
+}
+
 /** Keeps the PDF in this browser; its id comes from the content, so the same file is recognised once. */
 export async function importFile(bytes: Uint8Array): Promise<string> {
   const d = new Uint8Array(await crypto.subtle.digest('SHA-1', bytes as BufferSource))
   const id = [...d.slice(0, 8)].map((b) => b.toString(16).padStart(2, '0')).join('')
   if (!(await getKey(docKey(id)))) await putKey(docKey(id), bytes.slice())
+  if (srvOn()) inBackground(`PDF ${id}`, putIfNew('pdf/' + docKey(id), bytes, 'application/pdf'))
   // the browser may clear site data under storage pressure unless it is asked to keep it
   void navigator.storage?.persist?.().catch(() => false)
   return id
@@ -92,25 +155,28 @@ export async function importFile(bytes: Uint8Array): Promise<string> {
 /** The PDF's bytes (a copy each time: pdf.js takes the buffer over). */
 export async function fileBytes(doc: string): Promise<Uint8Array | null> {
   const b = await getKey<Uint8Array | ArrayBuffer>(docKey(doc))
-  return b ? new Uint8Array(b instanceof ArrayBuffer ? b.slice(0) : b.slice()) : null
+  if (!b) return pullBytes(docKey(doc))
+  return new Uint8Array(b instanceof ArrayBuffer ? b.slice(0) : b.slice())
 }
 
 const r5 = (f: number) => Math.round(f * 100000) / 100000
 
 async function save(doc: string, p: PdfPage) {
-  await putKey(pageKey(doc, p.index), JSON.stringify({
+  const json = JSON.stringify({
     v: 1, page: p.index, aspect: r5(p.aspect),
     words: p.words.map((w) => {
       const a: (string | number)[] = [w.t, r5(w.x), r5(w.y), r5(w.w), r5(w.h), w.line, w.block]
       if (w.kind) a.push(w.kind)
       return a
     }),
-  }))
+  })
+  await putKey(pageKey(doc, p.index), json)
+  if (srvOn()) inBackground(`страница ${p.index + 1}`, putFile('pdf/' + pageKey(doc, p.index), json, 'application/json'))
 }
 
 export async function load(doc: string, i: number): Promise<PdfPage | null> {
   try {
-    const raw = await getKey<string>(pageKey(doc, i))
+    const raw = (await getKey<string>(pageKey(doc, i))) ?? (await pullText(pageKey(doc, i)))
     if (!raw) return null
     const o = JSON.parse(raw)
     return {
@@ -530,19 +596,33 @@ export function asides(m: PdfMap, paras: Sent[][]): Map<number, 'c' | 'o'> {
 // --- which lessons are PDF books ---
 
 export async function register(lang: string, lesson: number, doc: string, pages: number[], kinds?: string | null) {
-  const o = (await getKey<Record<string, PdfLink>>(LINKS)) ?? {}
-  o[`${lang}_${lesson}`] = kinds ? { doc, pages, kinds } : { doc, pages }
-  await putKey(LINKS, o)
+  await queueLinks(async () => {
+    const o = (await getKey<Record<string, PdfLink>>(LINKS)) ?? {}
+    o[`${lang}_${lesson}`] = kinds ? { doc, pages, kinds } : { doc, pages }
+    await putKey(LINKS, o)
+  })
   log('pdf', `Урок ${lesson} — PDF-книга ${doc}, стр. ${pagesLabel(pages)}`)
+  if (srvOn()) pushLinks()
 }
 
-/** The PDF book of a lesson, if it was made from one in this browser (and the PDF is still here). */
+/** The PDF book of a lesson, if it was made from one (and the PDF is here or on the server). */
 export async function link(lang: string, lesson: number): Promise<PdfLink | null> {
   try {
-    const o = await getKey<Record<string, PdfLink>>(LINKS)
-    const l = o?.[`${lang}_${lesson}`]
+    const key = `${lang}_${lesson}`
+    const srv = srvOn()
+    if (srv) void startLinks()
+    let l = (await getKey<Record<string, PdfLink>>(LINKS))?.[key]
+    if (!l && srv) { await startLinks(); l = (await getKey<Record<string, PdfLink>>(LINKS))?.[key] }
     if (!l || !Array.isArray(l.pages)) return null
-    const has = await idb<number>('readonly', (s) => s.count(docKey(l.doc)))
-    return has ? { doc: String(l.doc), pages: l.pages.map(Number), kinds: typeof l.kinds === 'string' && l.kinds ? l.kinds : null } : null
+    const doc = String(l.doc)
+    let has = (await idb<number>('readonly', (s) => s.count(docKey(doc)))) > 0
+    // the PDF on the server: only its size is asked here (the bytes come when fileBytes() needs them)
+    if (!has && srv) {
+      try { has = (await headFile('pdf/' + docKey(doc))) !== null } catch (e) {
+        // no connection: the link is kept (the PDF may come later)
+        logError('srv', `PDF ${doc} на сервере ✗`, e); has = true
+      }
+    }
+    return has ? { doc, pages: l.pages.map(Number), kinds: typeof l.kinds === 'string' && l.kinds ? l.kinds : null } : null
   } catch { return null }
 }

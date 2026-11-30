@@ -1,7 +1,7 @@
 // Settings: a list of sections, each opens its own page. Every change is saved at once. Port of Settings.kt.
 import { useEffect, useState } from 'preact/hooks'
 import { Icon, type IconName } from '../icons'
-import { back, errorText, go, say } from '../app'
+import { back, errorText, go, loadCourses, loadRecent, say } from '../app'
 import { prefs, trLang, useGemini } from '../settings'
 import { AI_PRESETS } from '../openai'
 import { keysNote, lastSync, setSyncPass, syncError, syncNow, syncRunning } from '../sync'
@@ -49,7 +49,9 @@ export function SettingsRoot() {
       <div class="flush">
         <Group>Сервисы</Group>
         <Section icon="account" title="Аккаунт LingQ"
-          summary={(prefs.apiKey.value.trim() ? 'Ключ задан' : 'Ключ не задан') + ` · язык ${prefs.lang.value}`}
+          summary={(prefs.backend.value === 'server'
+            ? `Свой сервер · ${prefs.srvToken.value.trim() ? 'токен задан' : 'токен не задан'}`
+            : (prefs.apiKey.value.trim() ? 'Ключ задан' : 'Ключ не задан')) + ` · язык ${prefs.lang.value}`}
           onClick={() => go({ k: 'settingsLingq' })} />
         <Section icon="edit" title="Перевод и ИИ"
           summary={(gem ? `Gemini · ${prefs.geminiModel.value}` : prefs.translator.value === 'openai' ? `ИИ · ${prefs.aiModel.value}` : 'LingQ') + ` → ${trLang()}`}
@@ -91,18 +93,50 @@ export function SettingsRoot() {
 export function SettingsLingq() {
   const [langs, setLangs] = useState<api.Language[] | null>(null)
   const [picking, setPicking] = useState(false)
+  const [checking, setChecking] = useState(false)
+  const server = prefs.backend.value === 'server'
   const pick = async () => {
     setPicking(true)
     setLangs(null)
     try {
-      setLangs(await api.languages(prefs.apiKey.value.trim()))
+      setLangs(await api.languages())
     } catch (e) {
       setPicking(false)
       say(errorText(e))
     }
   }
+  /** Switching the source: the course list and "recent" are loaded again from the other source. */
+  const setSource = (b: 'lingq' | 'server') => {
+    if (prefs.backend.value === b) return
+    prefs.backend.value = b
+    void loadCourses(true)
+    void loadRecent()
+  }
+  const check = async () => {
+    setChecking(true)
+    try {
+      await api.call('GET', '/srv/api/v2/contexts/', undefined, prefs.srvToken.value.trim())
+      say('Сервер отвечает')
+    } catch (e) {
+      say((e as api.ApiError).status === 401 ? 'Сервер не принял токен' : errorText(e))
+    } finally {
+      setChecking(false)
+    }
+  }
   return (
     <Page title="Аккаунт LingQ">
+      <h3 class="section-title">Источник уроков</h3>
+      <div class="chips">
+        <Chip label="LingQ" selected={!server} onClick={() => setSource('lingq')} />
+        <Chip label="Свой сервер" selected={server} onClick={() => setSource('server')} />
+      </div>
+      <SecretField label="Токен сервера" value={prefs.srvToken.value} onInput={(v) => { prefs.srvToken.value = v.trim() }} />
+      <button class="btn text" type="button" disabled={checking} onClick={() => void check()}>{checking ? 'Проверяю…' : 'Проверить'}</button>
+      <Hint>
+        «Свой сервер» берёт уроки и курсы с сервера приложения (тот же путь API, что у LingQ, под /srv). LingQ-ключ при этом
+        не используется. Перевод предложений без серверного переводчика делает ИИ (если включён).
+      </Hint>
+      <hr />
       <SecretField label="API-ключ LingQ" value={prefs.apiKey.value} onInput={(v) => { prefs.apiKey.value = v.trim() }} />
       <a class="btn text link" href="https://www.lingq.com/accounts/apikey/" target="_blank" rel="noopener">Где взять ключ</a>
       <TextField

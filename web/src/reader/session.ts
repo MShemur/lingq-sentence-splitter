@@ -1342,6 +1342,7 @@ export class ReaderSession {
     if (!m) return
     const w = this.word(r).toLowerCase()
     put(this.chosen, w, m)
+    api.saveDict(this.lang, w, this.target, m)
     // this place and other places where this word is already pinned get the chosen meaning
     const pins = { ...this.pins.value, [r]: m }
     for (const k of Object.keys(pins)) if (this.word(k).toLowerCase() === w) pins[k] = m
@@ -1517,6 +1518,7 @@ export class ReaderSession {
     const m = meaning.trim()
     if (!p || !m) return
     put(this.chosen, p.text.toLowerCase(), m)
+    api.saveDict(this.lang, p.text.toLowerCase(), this.target, m)
     this.phraseBest.value = m
     put(this.phrasePins, `${p.sent}:${p.from}:${p.to}`, m)
     this.persist()

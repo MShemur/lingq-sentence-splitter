@@ -3,6 +3,8 @@
 // paragraph, so it finds its place again in the lesson after cleaning and LingQ's own processing. The caption is
 // shown under the picture only: it is not lesson text (not translated). Only on the device that imported the book.
 import type { Sent } from './reader/session'
+import { delFile, getFile, inBackground, listFiles, putFile, srvOn } from './srvfiles'
+import { logError } from './applog'
 
 /** A picture read from the book; [before] / [after]: the key of the paragraph after / before it (null = none). */
 export interface BookPic { data: Blob; w: number; h: number; cap: string; before: string | null; after: string | null }
@@ -58,13 +60,96 @@ async function idb<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBReq
 }
 const lessonKey = (lang: string, id: number) => `${lang}_${id}`
 
+// --- server copy (server mode only, see srvfiles.ts): pics/<lang>_<id>.json and pics/<lang>_<id>/<i>.<ext> ---
+
+const MIME: Record<string, string> = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' }
+const extOf = (type: string): string => {
+  const e = type.match(/^image\/([a-z0-9]+)$/i)?.[1]?.toLowerCase()
+  return e === 'jpeg' ? 'jpg' : e ?? 'bin'
+}
+
+interface PicMeta { file: string; w: number; h: number; cap: string; before: string | null; after: string | null }
+
+// pushes of one lesson run one after another (two quick saves must not delete each other's files)
+const pushing = new Map<string, Promise<void>>()
+function pushPicsOrdered(key: string, pics: BookPic[]): Promise<void> {
+  const p = (pushing.get(key) ?? Promise.resolve()).then(() => pushPics(key, pics))
+  const tail = p.catch(() => {})
+  pushing.set(key, tail)
+  void tail.then(() => { if (pushing.get(key) === tail) pushing.delete(key) })
+  return p
+}
+
+/** Replaces the lesson's pictures on the server: new files and meta first, then the stale files of the lesson go. */
+async function pushPics(key: string, pics: BookPic[]) {
+  const dir = `pics/${key}/`
+  const meta: PicMeta[] = []
+  const keep = new Set<string>()
+  for (let i = 0; i < pics.length; i++) {
+    const p = pics[i]
+    const file = `${i}.${extOf(p.data.type)}`
+    await putFile(dir + file, p.data, p.data.type)
+    meta.push({ file, w: p.w, h: p.h, cap: p.cap, before: p.before, after: p.after })
+    keep.add(file)
+  }
+  await putFile(`pics/${key}.json`, JSON.stringify(meta), 'application/json')
+  // files of an earlier picture set of this lesson (the directory has no subdirectories)
+  for (const f of await listFiles(dir)) {
+    const name = f.path.split('/').pop() ?? ''
+    if (name && !keep.has(name)) await delFile(dir + name)
+  }
+}
+
+/** Names of picture files the server copy may have: "<number>.<ext>" with a known extension. */
+const PIC_FILE = /^\d+\.(jpg|jpeg|png|webp|gif|bin)$/
+
+/** The lesson's pictures from the server, kept in this browser; null = none there. */
+async function pullPics(key: string): Promise<BookPic[] | null> {
+  const m = await getFile(`pics/${key}.json`)
+  if (!m) return null
+  let metas: PicMeta[]
+  try { metas = JSON.parse(await m.text()) as PicMeta[] } catch (e) {
+    logError('srv', `картинки ${key}: список не читается`, e)
+    noPics.add(key)
+    return null
+  }
+  if (!Array.isArray(metas)) { noPics.add(key); return null }
+  const pics: BookPic[] = []
+  for (const x of metas) {
+    const file = String(x?.file ?? '')
+    if (!PIC_FILE.test(file)) continue
+    const d = await getFile(`pics/${key}/${file}`)
+    if (!d) continue
+    const ext = file.split('.').pop() ?? ''
+    const data = new Blob([d], { type: MIME[ext] ?? d.type })
+    pics.push({ data, w: Number(x.w), h: Number(x.h), cap: String(x.cap ?? ''), before: x.before ?? null, after: x.after ?? null })
+  }
+  if (!pics.length) return null
+  await idb('readwrite', (s) => s.put(pics, key))
+  return pics
+}
+
+/** Lessons whose server copy was looked for and found without pictures (this session: no repeated GET). */
+const noPics = new Set<string>()
+
 /** Keeps the pictures of a fresh lesson (replaces what an earlier lesson with this id had). */
 export async function save(lang: string, lesson: number, pics: BookPic[]) {
-  if (pics.length) await idb('readwrite', (s) => s.put(pics, lessonKey(lang, lesson)))
+  if (!pics.length) return
+  const key = lessonKey(lang, lesson)
+  await idb('readwrite', (s) => s.put(pics, key))
+  noPics.delete(key)
+  if (srvOn()) inBackground(`картинки ${key}`, pushPicsOrdered(key, pics))
 }
 
 export async function load(lang: string, lesson: number): Promise<BookPic[] | null> {
-  try { return (await idb<BookPic[] | undefined>('readonly', (s) => s.get(lessonKey(lang, lesson)))) ?? null } catch { return null }
+  try {
+    const key = lessonKey(lang, lesson)
+    const local = (await idb<BookPic[] | undefined>('readonly', (s) => s.get(key))) ?? null
+    if (local || !srvOn() || noPics.has(key)) return local
+    const pics = await pullPics(key)
+    if (!pics) noPics.add(key)
+    return pics
+  } catch { return null }
 }
 
 const urls = new WeakMap<Blob, string>()

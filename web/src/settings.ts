@@ -16,6 +16,10 @@ function pref(key: string, def: string, fix: (v: string) => string = (v) => v): 
 
 export const prefs = {
   apiKey: pref('apiKey', ''),
+  /** Lesson source: 'lingq' (LingQ with the API key) or 'server' (our own server under /srv with srvToken). Per device, not synced. */
+  backend: pref('backend', 'lingq', (v) => (v === 'server' ? 'server' : 'lingq')),
+  /** Token of our own server (synced with the other keys). */
+  srvToken: pref('srvToken', ''),
   lang: pref('lang', 'de'),
   trLang: pref('trLang', 'ru'),
   /** "lingq", "gemini" or "openai" (another AI): who translates words and sentences in the reader. */

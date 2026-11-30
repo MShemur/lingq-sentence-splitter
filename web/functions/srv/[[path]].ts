@@ -1,0 +1,37 @@
+// Pages Function router for /srv/* (our LingQ-like REST server).
+
+import type { Env } from '../../server/util'
+import { authOk, ensureSchema, fail } from '../../server/util'
+import { mediaGet } from '../../server/media'
+import { courses } from '../../server/courses'
+import { lessons } from '../../server/lessons'
+import { dict } from '../../server/dict'
+
+type Handler = (req: Request, env: Env, path: string, url: URL) => Promise<Response | null>
+
+const handlers: Handler[] = [courses, lessons, dict]
+
+export const onRequest = async (ctx: { request: Request; env: Env }): Promise<Response> => {
+  const { request, env } = ctx
+  try {
+    const url = new URL(request.url)
+    const p = url.pathname.replace(/^\/srv/, '')
+
+    if (p.startsWith('/media/')) {
+      // Media is served without the token check so that <audio>/<img> tags can load it directly.
+      return await mediaGet(request, env, p.slice(7))
+    }
+
+    if (!authOk(request, env)) return fail(401, 'Invalid token.')
+
+    await ensureSchema(env)
+
+    for (const handler of handlers) {
+      const res = await handler(request, env, p, url)
+      if (res) return res
+    }
+    return fail(404, 'Not found.')
+  } catch (e) {
+    return fail(500, String(e))
+  }
+}

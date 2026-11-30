@@ -119,11 +119,12 @@ const SkeletonTiles = ({ n, ratio = '1' }: { n: number; ratio?: string }) => (
 export function CoursesScreen() {
   const [q, setQ] = useState('')
   const l = lang()
-  useEffect(() => { if (prefs.apiKey.value.trim()) { void loadCourses(); void loadRecent() } }, [l, prefs.apiKey.value])
+  const authKey = prefs.backend.value === 'server' ? prefs.srvToken.value : prefs.apiKey.value
+  useEffect(() => { if (authKey.trim()) { void loadCourses(); void loadRecent() } }, [l, authKey])
   const list = visibleCourses.value
   const err = coursesError.value
   const archived = (archive.value[l] ?? []).length
-  const noKey = !prefs.apiKey.value.trim()
+  const noKey = !authKey.trim()
   const rec = recent.value ?? []
   return (
     <div class="screen">

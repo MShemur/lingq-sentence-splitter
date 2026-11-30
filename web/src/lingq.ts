@@ -1,8 +1,12 @@
 // LingQ REST API through the same-origin proxy (/api -> https://www.lingq.com/api). Port of LingqApi.kt.
-import { prefs } from './settings'
+import { prefs, prompt, useGemini } from './settings'
 import { log, shortUrl } from './applog'
+import * as gemini from './gemini'
 
-export class ApiError extends Error {}
+export class ApiError extends Error {
+  /** HTTP status of the failed answer (0 = none, e.g. no connection). */
+  status = 0
+}
 
 export interface Course { id: number; title: string; imageUrl?: string }
 /** [imageUrl] '' when LingQ has only its stock picture; [words] 0 when unknown. */
@@ -19,11 +23,20 @@ export interface Language { code: string; title: string }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-/** Absolute LingQ URLs (pagination "next") go through the proxy too. */
-const local = (url: string) => url.replace(/^https?:\/\/www\.lingq\.com/, '')
+/** Lesson source: LingQ (the API key) or our own server under /srv (the server token). */
+export const isServer = (): boolean => prefs.backend.value === 'server'
+/** The key the current source wants in the Authorization header. */
+const authKey = (): string => (isServer() ? prefs.srvToken.value : prefs.apiKey.value).trim()
 
-export async function call(method: string, url: string, body?: unknown, key = prefs.apiKey.value.trim()): Promise<any> {
-  if (!key) throw new ApiError('Не задан API-ключ LingQ (⚙ Настройки)')
+/** Absolute URLs (LingQ or our server's pagination "next") become paths; on our server every path starts with /srv, once. */
+const local = (url: string) => {
+  if (!isServer()) return url.replace(/^https?:\/\/www\.lingq\.com/, '')
+  const p = url.replace(/^https?:\/\/[^/]+(?=\/)/, '')
+  return p.startsWith('/srv/') ? p : '/srv' + p
+}
+
+export async function call(method: string, url: string, body?: unknown, key = authKey()): Promise<any> {
+  if (!key) throw new ApiError(isServer() ? 'Не задан токен сервера (⚙ Настройки → Аккаунт)' : 'Не задан API-ключ LingQ (⚙ Настройки)')
   for (let attempt = 0; ; attempt++) {
     let r: Response
     const t0 = Date.now()
@@ -48,8 +61,8 @@ export async function call(method: string, url: string, body?: unknown, key = pr
       continue
     }
     const text = await r.text()
-    if (r.status === 401) throw new ApiError('LingQ не принял API-ключ (HTTP 401)')
-    if (!r.ok) throw new ApiError(`LingQ: HTTP ${r.status} ${text.slice(0, 200)}`)
+    if (r.status === 401) throw Object.assign(new ApiError(isServer() ? 'Сервер не принял токен (HTTP 401)' : 'LingQ не принял API-ключ (HTTP 401)'), { status: 401 })
+    if (!r.ok) throw Object.assign(new ApiError(`${isServer() ? 'Сервер' : 'LingQ'}: HTTP ${r.status} ${text.slice(0, 200)}`), { status: r.status })
     return text ? JSON.parse(text) : null
   }
 }
@@ -255,13 +268,34 @@ function trPieces(text: string): string[] {
   return out
 }
 
+/**
+ * Machine translation. Our server may have no translator (HTTP 501): then the app's own AI (Gemini / another AI,
+ * the sentence prompt) translates the text instead, when the AI is on.
+ */
 export async function translate(lang: string, target: string, text: string): Promise<string> {
   const out: string[] = []
-  for (const piece of trPieces(text)) {
-    const d = await call('POST', `/api/v2/${lang}/translate/`, { source: lang, target, text: piece })
-    out.push(String(d?.translations?.[0]?.translatedText ?? '').trim())
+  try {
+    for (const piece of trPieces(text)) {
+      const d = await call('POST', `/api/v2/${lang}/translate/`, { source: lang, target, text: piece })
+      out.push(String(d?.translations?.[0]?.translatedText ?? '').trim())
+    }
+  } catch (e) {
+    if (!isServer() || (e as ApiError).status !== 501) throw e
+    if (!useGemini()) throw new ApiError('Свой сервер не переводит: включите ИИ (Настройки → Перевод и ИИ)')
+    log('lingq', 'Сервер не переводит — перевод делает ИИ')
+    return gemini.sentence(prompt.sentence(), lang, target, text)
   }
   return out.filter(Boolean).join(' ')
+}
+
+/**
+ * Our server keeps the meaning the user chose for a word or phrase (counted, shown first in the hints).
+ * Fire and forget: a failure only goes to the log.
+ */
+export function saveDict(lang: string, term: string, locale: string, text: string) {
+  if (!isServer()) return
+  call('POST', '/api/dict/', { lang, term, locale, text })
+    .catch((e) => log('lingq', `Словарь сервера не сохранил: ${(e as Error).message}`))
 }
 
 /**
@@ -269,8 +303,15 @@ export async function translate(lang: string, target: string, text: string): Pro
  * again, stores it in the lesson and returns the new translations by sentence index.
  */
 export async function retranslate(lang: string, lessonId: number, index: number, target: string): Promise<Map<number, string>> {
-  const a: any[] = (await call('POST', `/api/v3/${lang}/lessons/${lessonId}/translation/`,
-    { sentence: index, language: target, method: 'chatgpt', sentence_bulk: 1 })) ?? []
+  let a: any[]
+  try {
+    a = (await call('POST', `/api/v3/${lang}/lessons/${lessonId}/translation/`,
+      { sentence: index, language: target, method: 'chatgpt', sentence_bulk: 1 })) ?? []
+  } catch (e) {
+    // our server always answers 501 here: there is no LingQ ChatGPT behind it
+    if (isServer() && (e as ApiError).status === 501) throw new ApiError('Свой сервер не переводит заново: для этого включите ИИ (Настройки → Перевод и ИИ)')
+    throw e
+  }
   const out = new Map<number, string>()
   for (const o of a) for (const t of o.translations ?? []) if (t.language === target) out.set(o.index, t.text)
   return out

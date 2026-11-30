@@ -163,12 +163,12 @@ async function syncOnce() {
 
 // --- keys (encrypted) ---
 
-const KEY_NAMES = ['lingq', 'gemini', 'aiBase', 'aiKey', 'aiModel', 'aiFastModel', 'ttsOpenrouter'] as const
+const KEY_NAMES = ['lingq', 'server', 'gemini', 'aiBase', 'aiKey', 'aiModel', 'aiFastModel', 'ttsOpenrouter'] as const
 type Keys = Record<(typeof KEY_NAMES)[number], string> & { stt?: Record<string, string> }
 
 const localKeys = (): Keys => {
   const k: Keys = {
-    lingq: prefs.apiKey.value, gemini: prefs.geminiKey.value, aiBase: prefs.aiBase.value,
+    lingq: prefs.apiKey.value, server: prefs.srvToken.value, gemini: prefs.geminiKey.value, aiBase: prefs.aiBase.value,
     aiKey: prefs.aiKey.value, aiModel: prefs.aiModel.value, aiFastModel: prefs.aiFastModel.value,
     ttsOpenrouter: prefs.ttsKey_openrouter.value,
   }
@@ -249,6 +249,7 @@ export function unionKeys(mine: Obj, theirs: Obj): Obj {
 async function applyKeys(k: Obj) {
   const v = (n: string) => String(k[n] ?? '').trim()
   if (v('lingq')) prefs.apiKey.value = v('lingq')
+  if (v('server')) prefs.srvToken.value = v('server')
   if (v('gemini')) prefs.geminiKey.value = v('gemini')
   if (v('aiBase')) prefs.aiBase.value = v('aiBase')
   if (v('aiKey')) prefs.aiKey.value = v('aiKey')
