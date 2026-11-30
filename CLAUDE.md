@@ -40,6 +40,18 @@ Restore a lesson: `python lingq_fix_splits.py --restore runs/<stamp>/backup/<les
   a custom one (`lingq-lesson-fixer/1.0`). If it still happens, report it rather than spoofing a browser.
 - Only Python standard library is used; no install step needed.
 
+## Own server (`web/functions/srv`, `web/server/`, since 2026-11-30)
+
+Replaces LingQ (switch «Источник уроков» in both apps; LingQ stays the second option). Plan and status: `SERVER_PLAN.md`.
+- Cloudflare Pages Functions under `/srv`, same project as the web app; D1 binding `DB`, R2 binding `MEDIA`, secret `SERVER_TOKEN`
+  (optional `GEMINI_API_KEY` for server-side translation and dictionary variants).
+- `/srv/api/...` answers the same paths and JSON as the LingQ API the apps use (`LingqApi.kt`, `web/src/lingq.ts`), so the
+  apps only switch base URL and token. Our ids start at 900000000. `/srv/media/<key>` is public (unguessable keys) for players;
+  `/srv/api/files/<path>` is a private file store (PDF books `pdf/...`, book pictures `pics/...`). Dictionary: `/srv/api/dict/`.
+- Check: `npm run check:server` in web/; local test `web/scripts/srv-test.mjs` against `wrangler pages dev` (persist dir
+  must be a path without spaces). Migration: `tools/migrate_lingq.py` (dry run, then `--apply`; map in `runs/migrate/map.json`).
+- Android PDF sync (`SrvFiles.kt`): the server is only ever deleted from `pdf/.pending_delete.json` (explicit user deletes).
+
 ## Android app (`android/`)
 
 Kotlin + Jetpack Compose app "SatzLoop" (was "LingQ Fix"; package `com.mshemur.lingqfix` stays, updates need it): uploads .txt/.md/.epub or pasted text to a LingQ course, reads PDF books (local, no LingQ: ML Kit + Gemini reading order, Gemini translations; see `PdfBook.kt` header),

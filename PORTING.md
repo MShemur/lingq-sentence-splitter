@@ -37,6 +37,7 @@ Platform-specific things (APK updates, iPad gestures) are not listed.
   (tile marked PDF, long press = rename / delete).
 
 ## To do on Android
+- web v1.93 -> android: EPUB pictures at import (web/src/importer/sources.ts chapterPics/anchorPics, bookpics.ts): Android skips images (Sources.kt:62). Port extraction + display; in server mode store them under pics/<lang>_<id>/ like the web.
 
 
 <text>", paste() recognises the marker (title) and a bare URL (-> link). Way 2: link field, Pages Function web/functions/article.ts fetches the page (honest UA, no browser spoofing, private hosts blocked, manual redirects, 5 MB); zeit.de refuses automated fetches (403, explicit ban), then the app says to use the bookmark. Android idea: share target for text/plain (selected text or a URL from Chrome; Chrome "share" of a page gives the URL only) + the same link fetch; do not spoof a browser UA.
