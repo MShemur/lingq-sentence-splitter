@@ -1,11 +1,11 @@
 // A web article as plain text: the extraction runs in the reader's Safari (bookmarklet, copied text with a
-// "SatzLoop: <title>" line) or on the app's own page fetch (/article). Both use extractArticle, so the result is the same.
+// "LangUp: <title>" line, older copies "SatzLoop: <title>" are accepted too) or on the app's own page fetch (/article). Both use extractArticle, so the result is the same.
 //
 // extractArticle is copied into the bookmarklet with Function.prototype.toString: it must stay self-contained
 // (no imports, no references to anything outside its own body).
 
 /** Shown when a site does not give its article to the app (refused, or no article found). */
-export const ARTICLE_REFUSED = 'Сайт не отдаёт статью приложению. Откройте её в Safari и нажмите закладку SatzLoop'
+export const ARTICLE_REFUSED = 'Сайт не отдаёт статью приложению. Откройте её в Safari и нажмите закладку LangUp'
 
 /** The article's title and text (paragraphs separated by an empty line). Runs in the page or in the app. */
 export function extractArticle(doc: Document): { title: string; text: string } {
@@ -149,25 +149,25 @@ function showArticleBox(r: { title: string; text: string }) {
   }
   const box = mk('div', 'position:fixed;top:0;left:0;right:0;z-index:2147483647;box-sizing:border-box;max-height:70vh;overflow:auto;padding:12px 14px;background:#fff;color:#111;font:16px/1.4 -apple-system,system-ui,sans-serif;box-shadow:0 2px 14px rgba(0,0,0,.35);border-bottom:3px solid #1a73e8')
   box.id = 'satzloop-box'
-  box.appendChild(mk('div', 'font-weight:600;margin-bottom:4px', 'SatzLoop'))
+  box.appendChild(mk('div', 'font-weight:600;margin-bottom:4px', 'LangUp'))
   if (!r.text) {
     box.appendChild(mk('div', 'margin-bottom:8px', 'На этой странице не нашлось статьи.'))
   } else {
     box.appendChild(mk('div', 'font-weight:600;margin-bottom:2px', r.title || 'Без названия'))
     box.appendChild(mk('div', 'color:#555;font-size:14px', 'Слов: ' + r.text.split(/\s+/).length))
-    const marked = 'SatzLoop: ' + r.title + '\n\n' + r.text
+    const marked = 'LangUp: ' + r.title + '\n\n' + r.text
     const status = mk('div', 'margin-top:8px;font-size:14px;color:#222', '')
     const ta = mk('textarea', 'display:none;width:100%;height:120px;margin-top:8px;font:14px sans-serif') as HTMLTextAreaElement
     ta.value = marked
-    const done = () => { status.textContent = 'Скопировано. Вернитесь в SatzLoop и нажмите «Вставить».' }
+    const done = () => { status.textContent = 'Скопировано. Вернитесь в LangUp и нажмите «Вставить».' }
     const manual = () => {
       ta.style.display = 'block'
       ta.focus(); ta.select(); ta.setSelectionRange(0, marked.length)
       let ok = false
       try { ok = document.execCommand('copy') } catch { /* no */ }
-      status.textContent = ok ? 'Скопировано. Вернитесь в SatzLoop и нажмите «Вставить».' : 'Выделите текст в поле ниже и скопируйте.'
+      status.textContent = ok ? 'Скопировано. Вернитесь в LangUp и нажмите «Вставить».' : 'Выделите текст в поле ниже и скопируйте.'
     }
-    const btn = mk('button', 'font:inherit;font-size:16px;padding:10px 14px;margin-top:8px;border:0;border-radius:8px;background:#1a73e8;color:#fff', 'Скопировать для SatzLoop')
+    const btn = mk('button', 'font:inherit;font-size:16px;padding:10px 14px;margin-top:8px;border:0;border-radius:8px;background:#1a73e8;color:#fff', 'Скопировать для LangUp')
     btn.onclick = () => {
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(marked).then(done, manual)
       else manual()
@@ -187,10 +187,10 @@ export function bookmarkletCode(): string {
   return 'javascript:' + encodeURIComponent(`(function(){(${showArticleBox.toString()})((${extractArticle.toString()})(document))})()`)
 }
 
-/** The text copied from the bookmarklet: "SatzLoop: <title>", an empty line, the text. null if it is not such a text. */
+/** The text copied from the bookmarklet: "LangUp: <title>" (or the old "SatzLoop: <title>"), an empty line, the text. null if it is not such a text. */
 export function parseMarked(text: string): { title: string; text: string } | null {
   const t = text.trimStart()
-  const m = /^SatzLoop:[ \t]*([^\r\n]*)(?:\r?\n|$)/.exec(t)
+  const m = /^(?:LangUp|SatzLoop):[ \t]*([^\r\n]*)(?:\r?\n|$)/.exec(t)
   if (!m) return null
   return { title: m[1].trim(), text: t.slice(m[0].length).trim() }
 }
@@ -199,7 +199,7 @@ export function parseMarked(text: string): { title: string; text: string } | nul
 export async function fetchArticle(url: string): Promise<{ title: string; text: string }> {
   let r: Response
   try { r = await fetch('/article?url=' + encodeURIComponent(url)) } catch {
-    throw new Error('Нет связи с сервером. Проверьте интернет или откройте статью в Safari и нажмите закладку SatzLoop')
+    throw new Error('Нет связи с сервером. Проверьте интернет или откройте статью в Safari и нажмите закладку LangUp')
   }
   if (!r.ok) {
     // the function's own errors come as {code}; anything else (or a site's refusal) is the Safari hint

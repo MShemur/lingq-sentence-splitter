@@ -293,7 +293,7 @@ function metadata() {
   if (!('mediaSession' in navigator)) return
   try {
     navigator.mediaSession.metadata = new MediaMetadata({
-      title: audioTitle.value, artist: audioArtist.value || 'SatzLoop',
+      title: audioTitle.value, artist: audioArtist.value || 'LangUp',
       artwork: audioImage.value ? [{ src: audioImage.value, sizes: '512x512' }] : [{ src: '/icon-512.png', sizes: '512x512', type: 'image/png' }],
     })
   } catch { /* old browser */ }

@@ -73,7 +73,7 @@ export function SettingsRoot() {
         <Group>Приложение</Group>
         <ListItem
           leading={<span class="primary"><Icon name="info" /></span>} headline="Обновления"
-          supporting={`SatzLoop для iPad v${__VERSION__} · сборка ${__BUILD__} · обновляется сама`}
+          supporting={`LangUp для iPad v${__VERSION__} · сборка ${__BUILD__} · обновляется сама`}
         />
         <Section icon="history" title="Журнал действий" summary="Для сообщения об ошибке · хранится 2 дня"
           onClick={() => go({ k: 'log' })} />
@@ -684,7 +684,7 @@ export function SettingsLog() {
     try { await navigator.clipboard.writeText(logText()); say('Журнал скопирован') } catch { say('Не удалось скопировать') }
   }
   const share = async () => {
-    try { await navigator.share({ title: 'SatzLoop: журнал', text: logText() }) } catch { /* cancelled */ }
+    try { await navigator.share({ title: 'LangUp: журнал', text: logText() }) } catch { /* cancelled */ }
   }
   return (
     <Page title="Журнал действий">

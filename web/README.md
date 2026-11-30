@@ -1,4 +1,4 @@
-# SatzLoop for iPad (web version)
+# LangUp for iPad (web version), was SatzLoop
 
 PWA: the reader of the Android app (`android/`) as a web page installed on the iPad home screen.
 Preact + TypeScript + Vite. Hosted on Cloudflare Pages; `functions/api/[[path]].ts` forwards `/api/*` to
