@@ -50,7 +50,7 @@ class ImportService : Service() {
                 .setContentIntent(openApp(ctx))
                 .build()
 
-        private var lastTitle = "SatzLoop: загрузка в LingQ"
+        private var lastTitle = "LangUp: загрузка в LingQ"
         private var lastText = "Готовлю…"
         private var lastProgress = 0f
 

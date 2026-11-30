@@ -7,6 +7,12 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -191,8 +197,13 @@ fun TodayCard(state: AppState) {
 /** Thin bar while audio is loaded and the player tab is not on screen: cover, title, progress, play/pause. */
 @Composable
 fun MiniPlayer(state: AppState) {
-    if (AudioEngine.key == null) return
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, tonalElevation = 3.dp) {
+    // slides up from the bottom when audio starts, slides down when it is stopped; the size changes smoothly
+    AnimatedVisibility(
+        visible = AudioEngine.key != null,
+        enter = slideInVertically { it } + fadeIn(),
+        exit = slideOutVertically { it } + fadeOut(),
+    ) {
+    Surface(Modifier.animateContentSize(), color = MaterialTheme.colorScheme.surfaceContainerHigh, tonalElevation = 3.dp) {
         Column(Modifier.fillMaxWidth().clickable { state.openSounding() }) {
             val d = AudioEngine.duration
             LinearProgressIndicator(
@@ -220,6 +231,7 @@ fun MiniPlayer(state: AppState) {
                 IconButton(onClick = { AudioEngine.stop() }) { Icon(Icons.Filled.Close, contentDescription = "Остановить") }
             }
         }
+    }
     }
 }
 
@@ -289,7 +301,7 @@ object PlayerWidget {
         )
         v.setOnClickPendingIntent(R.id.root, open)
         if (!loaded) {
-            v.setTextViewText(R.id.label, "SatzLoop")
+            v.setTextViewText(R.id.label, "LangUp")
             v.setTextViewText(R.id.title, "Ничего не играет — открыть плеер")
             v.setImageViewResource(R.id.cover, R.drawable.ic_launcher)
             v.setImageViewResource(R.id.toggle, R.drawable.wg_play)

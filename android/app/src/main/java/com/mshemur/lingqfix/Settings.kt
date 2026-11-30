@@ -248,7 +248,7 @@ fun SettingsTts(state: AppState) {
             Hint("Голос зависит от телефона. Немецкий можно докачать в настройках Android: «Синтез речи».")
         } else if (prov == "openrouter") {
             Hint(openRouterKeyNote(p))
-            SecretField(orKey, "Ключ OpenRouter", "SatzLoop: ключ OpenRouter") { orKey = it; p.setTtsKey("openrouter", it) }
+            SecretField(orKey, "Ключ OpenRouter", "LangUp: ключ OpenRouter") { orKey = it; p.setTtsKey("openrouter", it) }
         } else {
             val from = if (prov == "gemini") "ключ Gemini из «Перевод и ИИ»" else "ключ из «Распознавание речи» (${ttsProviderName(prov)})"
             Hint("Используется $from: " + if (keyOk) "задан." else "не задан, введите его в соответствующем разделе.")
@@ -358,7 +358,7 @@ fun SettingsLingq(state: AppState) {
     val uri = LocalUriHandler.current
     val scope = rememberCoroutineScope()
     Page {
-        SecretField(key, "API-ключ LingQ", "SatzLoop: ключ LingQ") { key = it; state.applyPrefs { apiKey = it } }
+        SecretField(key, "API-ключ LingQ", "LangUp: ключ LingQ") { key = it; state.applyPrefs { apiKey = it } }
         TextButton(onClick = { uri.openUri("https://www.lingq.com/accounts/apikey/") }) { Text("Где взять ключ") }
         Box {
             OutlinedTextField(
@@ -435,7 +435,7 @@ fun SettingsTranslation(state: AppState) {
         HorizontalDivider()
         if (translator == "gemini") {
             Text("Gemini", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-            SecretField(gKey, "Ключ Gemini API", "SatzLoop: ключ Gemini") { gKey = it; state.applyPrefs { geminiKey = it } }
+            SecretField(gKey, "Ключ Gemini API", "LangUp: ключ Gemini") { gKey = it; state.applyPrefs { geminiKey = it } }
             TextButton(onClick = { uri.openUri("https://aistudio.google.com/apikey") }) { Text("Получить ключ бесплатно") }
         } else {
             Text("Сервис", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
@@ -451,7 +451,7 @@ fun SettingsTranslation(state: AppState) {
                 aBase, { aBase = it.trim(); state.applyPrefs { aiBase = it } }, Modifier.fillMaxWidth(),
                 label = { Text("Адрес API") }, singleLine = true,
             )
-            SecretField(aKey, "Ключ API", "SatzLoop: ключ ИИ") { aKey = it; state.applyPrefs { aiKey = it } }
+            SecretField(aKey, "Ключ API", "LangUp: ключ ИИ") { aKey = it; state.applyPrefs { aiKey = it } }
             Hint("Ключ берётся на сайте сервиса (platform.deepseek.com, openrouter.ai, console.groq.com…). Тексты уходят на серверы этого сервиса.")
         }
         // two models: a light one for the many word / sentence requests, the main one for chat and retranslation
@@ -577,7 +577,7 @@ fun SettingsUpdates(state: AppState) {
     Page {
         ListItem(
             leadingContent = { Icon(Icons.Filled.Info, contentDescription = null) },
-            headlineContent = { Text("SatzLoop ${BuildConfig.VERSION_NAME}") },
+            headlineContent = { Text("LangUp ${BuildConfig.VERSION_NAME}") },
             supportingContent = { Text(if (state.update != null) "Доступна версия ${state.update?.versionName}" else "Проверяется при каждом запуске") },
         )
         Button(onClick = { state.checkUpdate(quiet = false) }, modifier = Modifier.fillMaxWidth()) { Text("Проверить обновления") }

@@ -469,7 +469,7 @@ object Tts {
         if (m?.speed == true) json.put("speed", rate.toDouble())
         val bytes = post(
             OPENROUTER_SPEECH,
-            mapOf("Authorization" to "Bearer $key", "X-OpenRouter-Title" to "SatzLoop"),
+            mapOf("Authorization" to "Bearer $key", "X-OpenRouter-Title" to "LangUp"),
             json.toString(),
             "OpenRouter",
         )

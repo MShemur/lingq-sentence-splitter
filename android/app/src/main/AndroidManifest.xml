@@ -12,7 +12,7 @@
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
-        android:label="SatzLoop"
+        android:label="LangUp"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
         <activity
@@ -71,7 +71,7 @@
         <service
             android:name=".SnipdWatch"
             android:exported="true"
-            android:label="SatzLoop: время в Snipd"
+            android:label="LangUp: время в Snipd"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
@@ -82,7 +82,7 @@
         <receiver
             android:name=".PlayerWidgetProvider"
             android:exported="true"
-            android:label="SatzLoop: плеер">
+            android:label="LangUp: плеер">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

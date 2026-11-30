@@ -83,7 +83,7 @@ import androidx.media3.session.SessionToken
  */
 object AudioEngine {
     /** One lesson of a "play all" queue. */
-    class Track(val key: String, val url: String, val title: String, val image: String, val artist: String = "SatzLoop")
+    class Track(val key: String, val url: String, val title: String, val image: String, val artist: String = "LangUp")
 
     /** Audio of a lesson was loaded (key, title, cover, url): the player's "recent" list. */
     var onListen: ((String, String, String, String) -> Unit)? = null
@@ -101,7 +101,7 @@ object AudioEngine {
     private var player: ExoPlayer? = null
     private var controller: com.google.common.util.concurrent.ListenableFuture<MediaController>? = null
     private val main = Handler(Looper.getMainLooper())
-    private var appCtx: Context? = null
+    internal var appCtx: Context? = null
 
     /** "<lang>_<lessonId>" of the loaded audio, null = nothing loaded. */
     var key by mutableStateOf<String?>(null)
@@ -236,7 +236,7 @@ object AudioEngine {
     }
 
     /** Loads the audio of a lesson (if it is not the one loaded), at [startMs]. */
-    fun load(ctx: Context, k: String, url: String, lessonTitle: String, startMs: Long, cover: String = "", artist: String = "SatzLoop") {
+    fun load(ctx: Context, k: String, url: String, lessonTitle: String, startMs: Long, cover: String = "", artist: String = "LangUp") {
         if (key == k) return
         val p = get(ctx)
         save()
@@ -289,7 +289,7 @@ object AudioEngine {
     fun prevTrack() { player?.let { if (it.hasPreviousMediaItem()) it.seekToPreviousMediaItem() } }
 
     fun play() { val p = player ?: return; if (p.playbackState == Player.STATE_ENDED) p.seekTo(0); waitingGap = false; p.play() }
-    fun pause() { waitingGap = false; main.removeCallbacks(resume); player?.pause() }
+    fun pause() { waitingGap = false; main.removeCallbacks(resume); player?.pause(); save() }
     fun toggle() { if (playing || waitingGap) pause() else play() }
     /** Where the audio is now, ms (main thread). */
     fun nowMs(): Long = player?.currentPosition ?: position

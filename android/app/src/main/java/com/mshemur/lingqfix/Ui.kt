@@ -228,7 +228,17 @@ fun App(state: AppState) {
                     targetState = screen,
                     transitionSpec = {
                         val t = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(300)
+                        val tv = androidx.compose.animation.core.tween<Float>(320)
                         when {
+                            // the full player (from the mini player) rises from the bottom; leaving it sinks back down
+                            targetState == Screen.Player && initialState != Screen.Player ->
+                                (androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(320)) { it } +
+                                    androidx.compose.animation.fadeIn(tv)) togetherWith
+                                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150))
+                            initialState == Screen.Player && targetState != Screen.Player ->
+                                androidx.compose.animation.fadeIn(tv) togetherWith
+                                    (androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(320)) { it } +
+                                        androidx.compose.animation.fadeOut(tv))
                             depth > lastDepth -> (androidx.compose.animation.slideInHorizontally(t) { it / 5 } + androidx.compose.animation.fadeIn()) togetherWith
                                 androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150))
                             depth < lastDepth -> (androidx.compose.animation.slideInHorizontally(t) { -it / 5 } + androidx.compose.animation.fadeIn()) togetherWith
@@ -296,7 +306,7 @@ fun App(state: AppState) {
                     }) { Text("Копировать") }
                 },
                 dismissButton = {
-                    TextButton(onClick = { state.crashReport = null; shareText(ctx, "SatzLoop: отчёт о сбое", report) }) { Text("Поделиться") }
+                    TextButton(onClick = { state.crashReport = null; shareText(ctx, "LangUp: отчёт о сбое", report) }) { Text("Поделиться") }
                 },
             )
         }
@@ -478,7 +488,7 @@ private fun CheckScreen(s: CheckSession) {
                     modifier = Modifier.padding(top = 16.dp),
                 )
                 if (!s.running && s.results.isNotEmpty()) TextButton(onClick = {
-                    shareText(ctx, "SatzLoop: ${s.label}", reportText("Проверка: ${s.label} (${s.lang})", s.results.toList()))
+                    shareText(ctx, "LangUp: ${s.label}", reportText("Проверка: ${s.label} (${s.lang})", s.results.toList()))
                 }) { Text("📤 Поделиться отчётом") }
             }
             s.results.forEach { r ->

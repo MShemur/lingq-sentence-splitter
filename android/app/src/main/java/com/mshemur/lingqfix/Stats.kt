@@ -492,7 +492,7 @@ private fun SnipdCard(state: AppState) {
             Text("Время в Snipd", style = MaterialTheme.typography.titleSmall)
             Text(
                 if (on) "Включено: пока Snipd играет (и свёрнутый), время идёт в «Аудио»."
-                else "Выключено. Чтобы считать, сколько вы слушаете подкасты в Snipd, дайте SatzLoop «Доступ к уведомлениям»: " +
+                else "Выключено. Чтобы считать, сколько вы слушаете подкасты в Snipd, дайте LangUp «Доступ к уведомлениям»: " +
                     "приложение смотрит только, играет ли Snipd, уведомления не читает и никуда не отправляет.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

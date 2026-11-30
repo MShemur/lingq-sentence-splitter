@@ -457,7 +457,7 @@ fun SettingsSync(state: AppState) {
             style = MaterialTheme.typography.bodySmall,
         )
         var pass by remember { mutableStateOf(s.password) }
-        SecretField(pass, "Пароль синхронизации ключей", "SatzLoop: пароль синхронизации") { pass = it }
+        SecretField(pass, "Пароль синхронизации ключей", "LangUp: пароль синхронизации") { pass = it }
         if (pass != s.password) Button(
             onClick = { s.setPass(pass.trim()); pass = pass.trim(); if (s.enabled) s.now() },
             modifier = Modifier.fillMaxWidth(),
@@ -466,7 +466,7 @@ fun SettingsSync(state: AppState) {
         HorizontalDivider()
         Text("Токен GitHub", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         var token by remember { mutableStateOf(state.ghToken) }
-        SecretField(token, "GitHub-токен", "SatzLoop: токен GitHub") { token = it; state.applyPrefs { ghToken = it } }
+        SecretField(token, "GitHub-токен", "LangUp: токен GitHub") { token = it; state.applyPrefs { ghToken = it } }
         Text(
             "Нужен для синхронизации и для скачивания новых версий из приватного репозитория. github.com → Settings → " +
                 "Developer settings → Fine-grained tokens: репозиторий lingq-sentence-splitter, Repository permissions → " +

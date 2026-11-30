@@ -71,9 +71,12 @@ class MainActivity : ComponentActivity() {
                 val text = i.getStringExtra(Intent.EXTRA_TEXT)
                 // a web page address (Chrome shares "Title\nhttps://…"): its article is loaded; LingQ's own links are not
                 val article = text?.let { Article.bareUrl(it) }?.takeUnless { it.contains("lingq.com") }
+                // a Snipd episode link (share.snipd.com) plays the episode, not the page as an article
+                val snipd = text?.let { SnipdLink.find(it) }
                 when {
                     stream != null -> state.openImportFile(stream)
                     text != null && text.contains("lingq.com") && parseTarget(text) != null -> state.openLink(text)
+                    snipd != null -> state.openSnipd(snipd)
                     article != null -> state.openImportArticle(article)
                     text != null -> state.openImportText(text, i.getStringExtra(Intent.EXTRA_SUBJECT))
                 }

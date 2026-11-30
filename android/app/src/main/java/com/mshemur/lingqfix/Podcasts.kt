@@ -261,7 +261,7 @@ object PodcastApi {
             .setDestinationUri(Uri.fromFile(out))
             .addRequestHeader("User-Agent", UA)
             .setTitle(title)
-            .setDescription("SatzLoop: выпуск подкаста")
+            .setDescription("LangUp: выпуск подкаста")
             .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE)
             .setAllowedOverMetered(true)
             .setAllowedOverRoaming(true)
@@ -374,7 +374,7 @@ object Opml {
         fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
         return buildString {
             append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<opml version=\"2.0\">\n")
-            append("<head><title>SatzLoop: подкасты</title></head>\n<body>\n")
+            append("<head><title>LangUp: подкасты</title></head>\n<body>\n")
             subs.forEach { s ->
                 val t = esc(s.podcast.title.ifBlank { s.podcast.feed })
                 append("<outline type=\"rss\" text=\"$t\" title=\"$t\" xmlUrl=\"${esc(s.podcast.feed)}\"/>\n")

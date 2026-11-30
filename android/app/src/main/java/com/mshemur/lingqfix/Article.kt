@@ -34,7 +34,7 @@ object Article {
     private const val BLOCK = "p,h2,h3,h4,li,blockquote"
     private const val SKIP = "nav,aside,footer,figure,figcaption,form,button,script,style,noscript,[aria-hidden=\"true\"]"
     private const val NOTE = "style,script,noscript,template,.mw-editsection,sup.reference,a[href^=\"#cite\"],a[role=\"doc-noteref\"]"
-    private const val REFUSED_MSG = "Сайт не даёт загрузить статью автоматически. Выделите текст в браузере и нажмите «Поделиться» → SatzLoop."
+    private const val REFUSED_MSG = "Сайт не даёт загрузить статью автоматически. Выделите текст в браузере и нажмите «Поделиться» → LangUp."
 
     private val WS = Regex("""[\s ]+""")
     private val NOISE = Regex(
@@ -304,7 +304,7 @@ object Article {
         return if (last.toHttpUrlOrNull() != null) last else null
     }
 
-    /** The bookmarklet's text: "SatzLoop: <title>", an empty line, the text. null if it is not such a text. */
+    /** The bookmarklet's text: "LangUp: <title>", an empty line, the text. null if it is not such a text. */
     fun marker(s: String): Result? {
         val t = s.trimStart()
         val m = MARK.find(t) ?: return null
@@ -313,5 +313,5 @@ object Article {
         return Result(title, text)
     }
 
-    private val MARK = Regex("""^SatzLoop:[ \t]*([^\r\n]*)(?:\r?\n|$)""")
+    private val MARK = Regex("""^(?:LangUp|SatzLoop):[ \t]*([^\r\n]*)(?:\r?\n|$)""")
 }

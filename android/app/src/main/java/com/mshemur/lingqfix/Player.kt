@@ -49,6 +49,12 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.animation.SizeTransform
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Card
@@ -162,7 +168,13 @@ fun PlayerScreen(state: AppState) {
                 )
                 else -> androidx.compose.animation.AnimatedContent(
                     targetState = expanded,
-                    transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(200)) },
+                    // the window grows up to the full text from its bottom edge (and shrinks back down)
+                    transitionSpec = {
+                        ((fadeIn(tween(300, easing = FastOutSlowInEasing)) +
+                            expandVertically(tween(300, easing = FastOutSlowInEasing), expandFrom = Alignment.Bottom)) togetherWith
+                            (fadeOut(tween(200)) +
+                                shrinkVertically(tween(300, easing = FastOutSlowInEasing), shrinkTowards = Alignment.Bottom))).using(SizeTransform(clip = true))
+                    },
                     label = "text",
                 ) { full ->
                     if (full) FullText(s, paras)
@@ -192,29 +204,62 @@ fun PlayerScreen(state: AppState) {
 @Composable
 private fun TextWindow(s: ReaderSession, modifier: Modifier, onOpen: () -> Unit) {
     val list = s.sentences
-    val cur = s.playingSent ?: s.sentenceAt(AudioEngine.savedPos(s.appCtx, s.audioKey)) ?: list.firstOrNull()?.id
+    val at = if (AudioEngine.key == s.audioKey) AudioEngine.position else AudioEngine.savedPos(s.appCtx, s.audioKey)
+    val cur = s.playingSent ?: s.sentenceAt(at) ?: list.firstOrNull()?.id
     val i = list.indexOfFirst { it.id == cur }.coerceAtLeast(0)
     // tap: the whole text; double tap on the left / right half: 5 s back / forward
     var flash by remember { mutableStateOf<Boolean?>(null) }
     var flashTick by remember { mutableStateOf(0) }
     LaunchedEffect(flashTick) { if (flashTick > 0) { kotlinx.coroutines.delay(650); flash = null } }
+    // drag up / down moves the window through the sentences (without opening it); 5 s without a drag: back to the sounding one
+    var shift by remember { mutableIntStateOf(0) }
+    var dragTick by remember { mutableIntStateOf(0) }
+    var dragAcc by remember { mutableFloatStateOf(0f) }
+    val stepPx = with(LocalDensity.current) { 48.dp.toPx() }
+    val iNow by rememberUpdatedState(i)
+    val lastNow by rememberUpdatedState(list.lastIndex)
+    val shown = (i + shift).coerceIn(0, list.lastIndex.coerceAtLeast(0))
+    val shownNow by rememberUpdatedState(shown)
+    fun step(d: Int) { shift = (shift + d).coerceIn(-iNow, (lastNow - iNow).coerceAtLeast(0)) }
+    LaunchedEffect(shift, dragTick) { if (shift != 0) { kotlinx.coroutines.delay(5000); shift = 0 } }
     Box(modifier) {
     Card(
         modifier = Modifier.fillMaxSize().pointerInput(Unit) {
             detectTapGestures(
-                onTap = { onOpen() },
+                onTap = {
+                    // browsing: play from the shown sentence and come back to the sounding one; otherwise the whole text
+                    if (shift != 0) {
+                        s.sentences.getOrNull(shownNow)?.let { s.seekToSentence(it.id) }
+                        shift = 0
+                    } else onOpen()
+                },
                 onDoubleTap = { o ->
                     val fwd = o.x > size.width / 2
                     AudioEngine.seekBy(if (fwd) 5000 else -5000)
                     flash = fwd; flashTick++
                 },
             )
+        }.pointerInput(Unit) {
+            detectVerticalDragGestures(
+                onDragStart = { dragAcc = 0f },
+                onDragEnd = { dragAcc = 0f },
+                onDragCancel = { dragAcc = 0f },
+                onVerticalDrag = { change, amount ->
+                    change.consume()
+                    dragAcc += amount
+                    // every 48 dp: up = next sentence, down = previous (the text moves with the finger)
+                    while (dragAcc <= -stepPx) { dragAcc += stepPx; step(1) }
+                    while (dragAcc >= stepPx) { dragAcc -= stepPx; step(-1) }
+                    dragTick++
+                },
+            )
         },
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
+    Box(Modifier.fillMaxSize()) {
         // the lines move up softly to the next sentence (down when going back) instead of jumping
         androidx.compose.animation.AnimatedContent(
-            targetState = i,
+            targetState = shown,
             transitionSpec = {
                 val up = targetState > initialState
                 val d = 550
@@ -227,7 +272,7 @@ private fun TextWindow(s: ReaderSession, modifier: Modifier, onOpen: () -> Unit)
             modifier = Modifier.fillMaxSize(),
         ) { i ->
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+            Modifier.fillMaxSize().padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
         ) {
             val size = s.font.toFloat()
@@ -242,6 +287,11 @@ private fun TextWindow(s: ReaderSession, modifier: Modifier, onOpen: () -> Unit)
             }
         }
         }
+        if (shift != 0) Text(
+            "Нажмите — играть отсюда", Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp),
+            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary,
+        )
+    }
     }
     flash?.let { fwd ->
         Surface(

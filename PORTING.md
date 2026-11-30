@@ -6,6 +6,7 @@ the other platform checks this file at the start, ports the change, and moves th
 Platform-specific things (APK updates, iPad gestures) are not listed.
 
 ## To do on web
+- note 20261128-100010-android -> android v1.170: player text window (3 lines) can be dragged up/down to browse sentences without expanding, tap on a browsed one plays from there, back after 5 s (Player.kt TextWindow); text expand/collapse grows from the bottom, full player slides up from / down to the bottom, mini player slides in. Port to web Player text window + transitions.
 
 - note 20261127-054348-android -> android v1.162 (Player.kt PodNoText, Podcasts.kt, PodPlayer.kt rememberCoverTint /
   PodArt): podcast design pass. Player without text: vertical gradient from the cover's average colour (8×8 average,

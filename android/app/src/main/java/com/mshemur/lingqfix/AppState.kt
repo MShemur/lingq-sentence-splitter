@@ -704,6 +704,19 @@ class AppState(val ctx: Context) {
         go(Screen.Import(s))
     }
 
+    /** A Snipd episode link (shared from another app): the episode plays in the player; on failure the link goes to the import. */
+    fun openSnipd(url: String) {
+        say("Открываю выпуск из Snipd…")
+        scope.launch {
+            try {
+                Pod.play(this@AppState, SnipdLink.resolve(this@AppState, url))
+            } catch (e: Exception) {
+                AppLog.error("snipd", "Ссылка Snipd", e)
+                openImportArticle(url)
+            }
+        }
+    }
+
     /** A web page link (shared from a browser): its article is downloaded and pasted into the import. */
     fun openImportArticle(url: String) {
         val s = ImportSession(this)
@@ -749,7 +762,7 @@ class AppState(val ctx: Context) {
                 updateProgress = 0f
                 val f = withContext(Dispatchers.IO) { Updater.download(ctx, ghToken, r) { p -> updateProgress = p } }
                 updateProgress = null
-                if (!Updater.install(ctx, f)) say("Разрешите установку для SatzLoop и нажмите «Обновить» ещё раз")
+                if (!Updater.install(ctx, f)) say("Разрешите установку для LangUp и нажмите «Обновить» ещё раз")
             } catch (e: Throwable) {
                 updateProgress = null
                 say(e.message ?: "Ошибка загрузки обновления")
@@ -1149,7 +1162,7 @@ class ImportSession(private val app: AppState) {
     }
 
     fun paste(text: String) {
-        // the bookmarklet's copy ("SatzLoop: <title>" + text) fills the title too
+        // the bookmarklet's copy ("LangUp: <title>" + text) fills the title too
         val marked = Article.marker(text)
         if (marked != null) pasteTitle = marked.title
         // a web address (not LingQ's own): the article is downloaded instead of pasting the link

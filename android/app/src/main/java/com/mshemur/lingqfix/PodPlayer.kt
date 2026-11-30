@@ -83,6 +83,18 @@ data class PodEpisode(
 /** Keys of podcast episodes ("pod_…"); lesson keys are "<lang>_<id>". */
 fun isPodKey(k: String?): Boolean = k?.startsWith("pod_") == true
 
+/** An episode as JSON (kept in SharedPreferences "audio", key "podNow", so the player survives a restart). */
+fun PodEpisode.toJson(): org.json.JSONObject = org.json.JSONObject()
+    .put("key", key).put("feedUrl", feedUrl).put("feedTitle", feedTitle).put("cover", cover)
+    .put("guid", guid).put("title", title).put("audio", audio).put("date", date).put("durationS", durationS)
+
+/** The episode from [toJson]'s JSON (missing fields come out empty / 0). */
+fun podEpisodeFromJson(o: org.json.JSONObject): PodEpisode = PodEpisode(
+    key = o.optString("key"), feedUrl = o.optString("feedUrl"), feedTitle = o.optString("feedTitle"),
+    cover = o.optString("cover"), guid = o.optString("guid"), title = o.optString("title"),
+    audio = o.optString("audio"), date = o.optString("date"), durationS = o.optInt("durationS"),
+)
+
 object Pod {
     /** Episode in the player. */
     val now: MutableState<PodEpisode?> = mutableStateOf(null)
@@ -115,12 +127,7 @@ object Pod {
      * A new episode gets its own session: it loads and plays when the player screen shows it (autoPlay).
      */
     fun play(app: AppState, ep: PodEpisode) {
-        if (now.value?.key != ep.key) {
-            sents.clear()
-            loadTranscript(app.ctx, ep.key)?.let { sents.addAll(it) }
-            status.value = ""
-        }
-        now.value = ep
+        show(app.ctx, ep)
         val cur = app.player
         if (cur != null && cur.audioKey == ep.key) {
             if (AudioEngine.key != ep.key || !AudioEngine.playing) cur.togglePlay()
@@ -130,10 +137,35 @@ object Pod {
         app.switchTab(Screen.Player)
     }
 
-    /** The episode in the player: the one played, or (after a restart) the one the audio engine still holds; null = none. */
+    /** Makes [ep] the episode in the player (transcript loaded when it changes) and remembers it for a restart. */
+    private fun show(ctx: Context, ep: PodEpisode) {
+        if (now.value?.key != ep.key) {
+            sents.clear()
+            loadTranscript(ctx, ep.key)?.let { sents.addAll(it) }
+            status.value = ""
+        }
+        now.value = ep
+        ctx.getSharedPreferences("audio", Context.MODE_PRIVATE).edit().putString("podNow", ep.toJson().toString()).apply()
+    }
+
+    /** The episode saved by [show] (the last one played), or null. */
+    private fun savedNow(ctx: Context?): PodEpisode? {
+        val s = ctx?.getSharedPreferences("audio", Context.MODE_PRIVATE)?.getString("podNow", null) ?: return null
+        return runCatching { podEpisodeFromJson(org.json.JSONObject(s)) }.getOrNull()
+    }
+
+    /**
+     * The episode in the player: the one played, or (after a restart) the saved one if the audio engine still holds it,
+     * else a bare one from the engine; null = none.
+     */
     fun current(): PodEpisode? {
         val k = AudioEngine.key?.takeIf { isPodKey(it) } ?: return null
-        return now.value?.takeIf { it.key == k } ?: PodEpisode(k, "", "", AudioEngine.image, "", AudioEngine.title, "")
+        now.value?.takeIf { it.key == k }?.let { return it }
+        savedNow(AudioEngine.appCtx)?.takeIf { it.key == k }?.let { ep ->
+            AudioEngine.appCtx?.let { show(it, ep) }
+            return ep
+        }
+        return PodEpisode(k, "", "", AudioEngine.image, "", AudioEngine.title, "")
     }
 
     fun saveTranscript(ctx: Context, key: String, s: List<PodSent>) {
