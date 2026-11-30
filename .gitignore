@@ -14,3 +14,6 @@ android/app/build/
 android/app/signing/
 android/local.properties
 .idea/
+# migrate_lingq.py: media temp files and per-run report folders (map.json stays tracked)
+runs/migrate/tmp/
+runs/migrate/*/
