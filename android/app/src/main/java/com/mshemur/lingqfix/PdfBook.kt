@@ -103,6 +103,8 @@ import com.google.mlkit.vision.text.Text as MlText
  * Since v1.137 a new PDF book is NOT uploaded to LingQ: it stays on the phone as a "local book" (lesson id < 0,
  * = localId(doc, pages)); old LingQ PDF lessons (lessons.json) keep working. Files of a local book (N = -id):
  *   books.json              {"<id>": {"doc", "lang", "title", "pages": [0-based], "t": created ms}}
+ *                           "m" (ms) = last rename / delete, merged with "t" by SrvFiles.kt; a deleted book stays as a
+ *                           tombstone {"del": true, "t", "m", "doc", "lang"}
  *   <doc>/book_N.json       {"v":1, "paragraphs": [[sentence, ...], ...], "kinds"?: ["", "c", "o", ...]}  split on
  *                           the phone + Fixer merges; kinds: per paragraph, "c" / "o" = caption / box (label in the text view)
  *   books.json entry "kinds": "bh" / "bhco" = block kinds in the text (absent = all words in stored order)
@@ -167,6 +169,7 @@ object PdfBooks {
         }
         val id = md.digest().take(8).joinToString("") { "%02x".format(it) }
         val f = file(ctx, id)
+        removePending(ctx, setOf("$id/")) // a re-import cancels a pending server delete of this doc
         f.parentFile?.mkdirs()
         if (f.exists()) tmp.delete() else if (!tmp.renameTo(f)) { tmp.copyTo(f, true); tmp.delete() }
         return id
@@ -544,7 +547,7 @@ object PdfBooks {
     }
 
     fun localBook(ctx: Context, id: Int): LocalPdfBook? = runCatching {
-        readBooks(ctx).optJSONObject(id.toString())?.let { bookOf(ctx, id, it) }
+        readBooks(ctx).optJSONObject(id.toString())?.takeIf { !it.optBoolean("del") }?.let { bookOf(ctx, id, it) }
     }.getOrNull()
 
     /** Local books of a language, the newest first. */
@@ -552,7 +555,7 @@ object PdfBooks {
         val o = readBooks(ctx)
         o.keys().asSequence().mapNotNull { k ->
             val id = k.toIntOrNull() ?: return@mapNotNull null
-            o.optJSONObject(k)?.takeIf { it.optString("lang") == lang }?.let { bookOf(ctx, id, it) }
+            o.optJSONObject(k)?.takeIf { it.optString("lang") == lang && !it.optBoolean("del") }?.let { bookOf(ctx, id, it) }
         }.sortedByDescending { it.created }.toList()
     }.getOrDefault(emptyList())
 
@@ -634,7 +637,8 @@ object PdfBooks {
 
     fun renameLocal(ctx: Context, id: Int, title: String) = synchronized(this) {
         val o = readBooks(ctx)
-        o.optJSONObject(id.toString())?.put("title", title.trim())
+        // "m" = last change, so a merge with the server copy keeps the new title (SrvFiles.mergeJson)
+        o.optJSONObject(id.toString())?.put("title", title.trim())?.put("m", System.currentTimeMillis())
         writeBooks(ctx, o)
     }
 
@@ -643,18 +647,54 @@ object PdfBooks {
         val b = localBook(ctx, id) ?: return
         synchronized(this) {
             val o = readBooks(ctx)
-            o.remove(id.toString())
+            // a tombstone, not a removal: the server copy of books.json must not bring the book back (SrvFiles.kt)
+            o.put(id.toString(), JSONObject().put("del", true).put("t", System.currentTimeMillis()).put("m", System.currentTimeMillis()).put("doc", b.doc).put("lang", b.lang))
             writeBooks(ctx, o)
         }
         val d = dir(ctx, b.doc)
-        d.listFiles().orEmpty().filter { f -> f.name.matches(Regex("(book|notes|ai|cover|tr)_${n(id)}([._].*)?")) }.forEach { it.delete() }
-        val usedLocal = readBooks(ctx).let { o -> o.keys().asSequence().any { o.optJSONObject(it)?.optString("doc") == b.doc } }
+        val own = d.listFiles().orEmpty().filter { f -> f.name.matches(Regex("(book|notes|ai|cover|tr)_${n(id)}([._].*)?")) }
+        val gone = own.map { "${b.doc}/${it.name}" }.toMutableList()
+        own.forEach { it.delete() }
+        val usedLocal = readBooks(ctx).let { o ->
+            o.keys().asSequence().any { o.optJSONObject(it)?.takeIf { e -> !e.optBoolean("del") }?.optString("doc") == b.doc }
+        }
         val usedLingq = runCatching {
             val o = JSONObject(linksFile(ctx).readText())
             o.keys().asSequence().any { o.optJSONObject(it)?.optString("doc") == b.doc }
         }.getOrDefault(false)
-        if (!usedLocal && !usedLingq) d.deleteRecursively()
+        if (!usedLocal && !usedLingq) { d.deleteRecursively(); gone += "${b.doc}/" }
+        // the server copies go at the next sync (SrvFiles.runSync, step 1c); only this explicit delete asks for it
+        addPending(ctx, gone)
         AppLog.add("pdf", "PDF-книга $id «${b.title}» удалена с телефона")
+    }
+
+    private fun pendingFile(ctx: Context) = File(root(ctx), ".pending_delete.json")
+
+    /** Server paths to delete at the next sync: "<doc>/<file>", or the marker "<doc>/" for a whole doc. */
+    @Synchronized
+    fun addPending(ctx: Context, paths: List<String>) {
+        if (paths.isEmpty()) return
+        val have = readPending(ctx).toMutableSet()
+        val all = readPending(ctx) + paths.filter { have.add(it) }
+        val a = JSONArray()
+        all.forEach { a.put(it) }
+        pendingFile(ctx).parentFile?.mkdirs()
+        pendingFile(ctx).writeText(a.toString())
+    }
+
+    @Synchronized
+    fun readPending(ctx: Context): List<String> = runCatching {
+        val a = JSONArray(pendingFile(ctx).readText())
+        List(a.length()) { a.getString(it) }
+    }.getOrDefault(emptyList())
+
+    /** Takes the done paths out; paths added meanwhile stay. */
+    @Synchronized
+    fun removePending(ctx: Context, done: Set<String>) {
+        if (done.isEmpty()) return
+        val a = JSONArray()
+        readPending(ctx).filter { it !in done }.forEach { a.put(it) }
+        pendingFile(ctx).writeText(a.toString())
     }
 }
 

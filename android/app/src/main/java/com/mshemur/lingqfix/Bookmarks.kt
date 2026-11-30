@@ -144,10 +144,8 @@ class BookmarkStore(ctx: Context) {
     }
 }
 
-private suspend fun translateBookmark(state: AppState, b: Bookmark): String = withContext(Dispatchers.IO) {
-    if (state.useGemini) state.geminiFast().sentence(state.prefs.promptSentence, b.lang, state.trLang, b.text)
-    else state.api.translate(b.lang, state.trLang, b.text)
-}
+private suspend fun translateBookmark(state: AppState, b: Bookmark): String =
+    withContext(Dispatchers.IO) { state.translateText(b.lang, state.trLang, b.text) }
 
 /** Top-bar button: full sentences / two lines. */
 @Composable

@@ -101,7 +101,7 @@ fun SettingsRoot(state: AppState) {
         ListGroup("Сервисы")
         SectionItem(
             Icons.Filled.AccountCircle, "Аккаунт LingQ",
-            (if (state.apiKey.isBlank()) "Ключ не задан" else "Ключ задан") + " · язык ${state.lang}",
+            (if (state.backend == "server") "Свой сервер" else if (state.apiKey.isBlank()) "Ключ не задан" else "Ключ задан") + " · язык ${state.lang}",
         ) { state.go(Screen.SettingsLingq) }
         SectionItem(
             Icons.Filled.Create, "Перевод и ИИ",
@@ -355,9 +355,35 @@ fun SettingsLingq(state: AppState) {
     var lang by remember { mutableStateOf(state.lang) }
     var langs by remember { mutableStateOf<List<Language>>(emptyList()) }
     var menu by remember { mutableStateOf(false) }
+    var backend by remember { mutableStateOf(state.backend) }
+    var srv by remember { mutableStateOf(state.srvToken) }
+    var srvNote by remember { mutableStateOf<String?>(null) }
     val uri = LocalUriHandler.current
     val scope = rememberCoroutineScope()
+    // the server (our own, same API paths) or LingQ, with the key or token for the chosen one
+    fun api(): LingqApi = if (backend == "server") LingqApi(srv.trim(), state.prefs.srvUrl, isServer = true) else LingqApi(key.trim())
     Page {
+        Text("Источник уроков", style = MaterialTheme.typography.labelLarge)
+        Choices(listOf("lingq" to "LingQ", "server" to "Свой сервер"), backend, "Источник уроков") { b ->
+            backend = b
+            state.applyPrefs { this.backend = b }
+        }
+        if (backend == "server") {
+            SecretField(srv, "Токен сервера", "LangUp: токен сервера") { srv = it; state.applyPrefs { this.srvToken = it } }
+            OutlinedButton(onClick = {
+                srvNote = "Проверяю…"
+                scope.launch {
+                    srvNote = try {
+                        withContext(Dispatchers.IO) { api().languages() }
+                        "Сервер отвечает"
+                    } catch (e: Exception) {
+                        e.message ?: "Ошибка"
+                    }
+                }
+            }) { Text("Проверить") }
+            srvNote?.let { Hint(it) }
+            Hint("Свой сервер отдаёт уроки и словарь по тем же путям, что LingQ. Ключ LingQ тогда не нужен для уроков.")
+        }
         SecretField(key, "API-ключ LingQ", "LangUp: ключ LingQ") { key = it; state.applyPrefs { apiKey = it } }
         TextButton(onClick = { uri.openUri("https://www.lingq.com/accounts/apikey/") }) { Text("Где взять ключ") }
         Box {
@@ -368,7 +394,7 @@ fun SettingsLingq(state: AppState) {
                     TextButton(onClick = {
                         scope.launch {
                             try {
-                                langs = withContext(Dispatchers.IO) { LingqApi(key.trim()).languages() }
+                                langs = withContext(Dispatchers.IO) { api().languages() }
                                 menu = true
                             } catch (e: Exception) {
                                 state.say(e.message ?: "Ошибка")

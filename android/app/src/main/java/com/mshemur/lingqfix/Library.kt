@@ -206,7 +206,7 @@ fun LibraryScreen(state: AppState) {
                 }
             }
         }
-        if (state.apiKey.isBlank()) fullWidth("key") {
+        if (state.backend != "server" && state.apiKey.isBlank()) fullWidth("key") {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
                 Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Укажите API-ключ LingQ", Modifier.weight(1f))

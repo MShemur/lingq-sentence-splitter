@@ -9,12 +9,15 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
-class ApiException(message: String) : Exception(message)
+class ApiException(message: String, val code: Int = 0) : Exception(message)
 
-/** LingQ REST API (same endpoints as lingq_fix_splits.py). All calls are blocking: use from Dispatchers.IO. */
-class LingqApi(private val key: String) {
+/**
+ * LingQ REST API (same endpoints as lingq_fix_splits.py). All calls are blocking: use from Dispatchers.IO.
+ * [base] is LingQ's API, or our own server with the same paths ([isServer] = true).
+ */
+class LingqApi(private val key: String, private val base: String = LINGQ_BASE, val isServer: Boolean = false) {
     companion object {
-        private const val BASE = "https://www.lingq.com/api"
+        const val LINGQ_BASE = "https://www.lingq.com/api"
         private val JSON_TYPE = "application/json; charset=utf-8".toMediaType()
         val http: OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(30, TimeUnit.SECONDS)
@@ -26,7 +29,7 @@ class LingqApi(private val key: String) {
     fun call(method: String, url: String, body: String? = null): String = send(method, url, body?.toRequestBody(JSON_TYPE))
 
     private fun send(method: String, url: String, body: okhttp3.RequestBody?): String {
-        if (key.isBlank()) throw ApiException("Не задан API-ключ LingQ (⚙ Настройки)")
+        if (key.isBlank()) throw ApiException(if (isServer) "Не задан токен сервера (⚙ Настройки → LingQ)" else "Не задан API-ключ LingQ (⚙ Настройки)")
         var attempt = 0
         val t0 = System.currentTimeMillis()
         while (true) {
@@ -45,13 +48,14 @@ class LingqApi(private val key: String) {
                 throw e
             }
             AppLog.add("lingq", "$method ${AppLog.short(url)} → $code (${System.currentTimeMillis() - t0} мс)")
-            if ((code == 429 || code >= 500) && attempt < 4) {
+            // 501 = not implemented (our server has no translator): answer at once, no retries
+            if ((code == 429 || (code >= 500 && code != 501)) && attempt < 4) {
                 attempt++
                 Thread.sleep(1000L * (retryAfter?.toLongOrNull() ?: (5L * attempt)))
                 continue
             }
-            if (code == 401) throw ApiException("LingQ не принял API-ключ (HTTP 401)")
-            if (code !in 200..299) throw ApiException("LingQ: HTTP $code ${text.take(200)}")
+            if (code == 401) throw ApiException(if (isServer) "Сервер не принял токен" else "LingQ не принял API-ключ (HTTP 401)", code)
+            if (code !in 200..299) throw ApiException("${if (isServer) "Сервер" else "LingQ"}: HTTP $code ${text.take(200)}", code)
             return text
         }
     }
@@ -70,18 +74,18 @@ class LingqApi(private val key: String) {
         return out
     }
 
-    fun languages(): List<Language> = pages("$BASE/v2/contexts/").mapNotNull {
+    fun languages(): List<Language> = pages("$base/v2/contexts/").mapNotNull {
         val l = it.optJSONObject("language") ?: return@mapNotNull null
         Language(l.getString("code"), l.optString("title", l.getString("code")))
     }
 
     fun myCourses(lang: String): List<Course> =
-        pages("$BASE/v3/$lang/collections/my/?page=1&page_size=100&sort=recentUsed")
+        pages("$base/v3/$lang/collections/my/?page=1&page_size=100&sort=recentUsed")
             .map { Course(it.getInt("id"), it.optString("title"), it.optString("imageUrl")) }
 
     /** Lessons opened lately (LingQ's "my lessons" shelf, most recent first). */
     fun recentLessons(lang: String, count: Int = 20): List<Lesson> {
-        val a = obj("$BASE/v3/$lang/search/?shelf=my_lessons&sortBy=recentlyOpened&page=1&page_size=$count")
+        val a = obj("$base/v3/$lang/search/?shelf=my_lessons&sortBy=recentlyOpened&page=1&page_size=$count")
             .optJSONArray("results") ?: JSONArray()
         return (0 until a.length()).map { i ->
             val o = a.getJSONObject(i)
@@ -104,11 +108,11 @@ class LingqApi(private val key: String) {
 
     /** MP3 of a lesson ("" = none); course lesson lists do not include it. */
     fun audioUrl(lang: String, id: Int): String =
-        obj("$BASE/v3/$lang/lessons/$id/").let { if (it.isNull("audioUrl")) "" else it.optString("audioUrl") }
+        obj("$base/v3/$lang/lessons/$id/").let { if (it.isNull("audioUrl")) "" else it.optString("audioUrl") }
 
     /** Course title (may be empty) and its lessons in course order. */
     fun lessons(lang: String, course: Int): Pair<String, List<Lesson>> {
-        val all = pages("$BASE/v3/$lang/collections/$course/lessons/?page=1&page_size=100&sortBy=pos")
+        val all = pages("$base/v3/$lang/collections/$course/lessons/?page=1&page_size=100&sortBy=pos")
         val title = all.firstOrNull()?.optString("collectionTitle").orEmpty()
         return title to all.map { lessonOf(it) }
     }
@@ -120,7 +124,7 @@ class LingqApi(private val key: String) {
     fun waitProcessed(lang: String, id: Int, timeoutMs: Long = 180_000) {
         val end = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < end) {
-            val status = try { obj("$BASE/v3/$lang/lessons/$id/").optString("status") } catch (e: ApiException) { "locked" }
+            val status = try { obj("$base/v3/$lang/lessons/$id/").optString("status") } catch (e: ApiException) { "locked" }
             if (status != "I" && status != "locked") return
             Thread.sleep(3000)
         }
@@ -129,7 +133,7 @@ class LingqApi(private val key: String) {
 
     /** Popular user meanings of a word (most popular first), as in LingQ's word pop-up. */
     fun hints(lang: String, term: String, locale: String): List<String> {
-        val url = "$BASE/v2/$lang/hints/search/".toHttpUrl().newBuilder()
+        val url = "$base/v2/$lang/hints/search/".toHttpUrl().newBuilder()
             .addQueryParameter("term", term).addQueryParameter("locale", locale).build().toString()
         val a = JSONArray(call("GET", url))
         val out = LinkedHashMap<String, String>()
@@ -146,9 +150,15 @@ class LingqApi(private val key: String) {
     fun translate(lang: String, target: String, text: String): String =
         trPieces(text).joinToString(" ") { piece ->
             val body = JSONObject().put("source", lang).put("target", target).put("text", piece)
-            val d = JSONObject(call("POST", "$BASE/v2/$lang/translate/", body.toString()))
+            val d = JSONObject(call("POST", "$base/v2/$lang/translate/", body.toString()))
             d.optJSONArray("translations")?.optJSONObject(0)?.optString("translatedText").orEmpty().trim()
         }.trim()
+
+    /** Our server only: keeps the translation the user chose for a word or phrase (POST /dict/). */
+    fun addDict(lang: String, term: String, locale: String, text: String) {
+        val body = JSONObject().put("lang", lang).put("term", term).put("locale", locale).put("text", text)
+        call("POST", "$base/dict/", body.toString())
+    }
 
     /** Pieces of at most 128 characters: cut after ", " / "; " / ": " / a dash past a third of the piece, else at a space. */
     private fun trPieces(text: String, max: Int = 128): List<String> {
@@ -172,7 +182,7 @@ class LingqApi(private val key: String) {
     fun retranslate(lang: String, lessonId: Int, index: Int, target: String): Map<Int, String> {
         val body = JSONObject().put("sentence", index).put("language", target)
             .put("method", "chatgpt").put("sentence_bulk", 1)
-        val a = JSONArray(call("POST", "$BASE/v3/$lang/lessons/$lessonId/translation/", body.toString()))
+        val a = JSONArray(call("POST", "$base/v3/$lang/lessons/$lessonId/translation/", body.toString()))
         val out = HashMap<Int, String>()
         for (i in 0 until a.length()) {
             val o = a.getJSONObject(i)
@@ -185,26 +195,26 @@ class LingqApi(private val key: String) {
         return out
     }
 
-    fun lesson(lang: String, id: Int): Lesson = obj("$BASE/v3/$lang/lessons/$id/").let { o ->
+    fun lesson(lang: String, id: Int): Lesson = obj("$base/v3/$lang/lessons/$id/").let { o ->
         Lesson(id, o.optString("title"), o.optString("imageUrl"), (if (o.isNull("level")) "" else o.optString("level")), o.optInt("wordCount"),
             o.optInt("newWordsCount"), o.optString("collectionTitle"))
     }
 
     /** Lesson as the web editor sees it: paragraphs -> sentences (text, translations, ...). */
     /** The whole editor object: paragraphs, audio (URL or null), duration… */
-    fun editorObj(lang: String, id: Int): JSONObject = obj("$BASE/v3/$lang/lessons/$id/editor/")
+    fun editorObj(lang: String, id: Int): JSONObject = obj("$base/v3/$lang/lessons/$id/editor/")
 
     fun editor(lang: String, id: Int): JSONArray =
-        obj("$BASE/v3/$lang/lessons/$id/editor/").optJSONArray("paragraphs") ?: JSONArray()
+        obj("$base/v3/$lang/lessons/$id/editor/").optJSONArray("paragraphs") ?: JSONArray()
 
     /** Saves the sentence structure exactly as sent (LingQ does not re-split it). */
     /** Lesson level 1..6 (Beginner 1 .. Advanced 2). */
     fun setLevel(lang: String, id: Int, level: Int) {
-        call("PATCH", "$BASE/v3/$lang/lessons/$id/", JSONObject().put("level", level).toString())
+        call("PATCH", "$base/v3/$lang/lessons/$id/", JSONObject().put("level", level).toString())
     }
 
     fun saveParagraphs(lang: String, id: Int, paragraphs: JSONArray) {
-        call("PATCH", "$BASE/v3/$lang/lessons/$id/", JSONObject().put("paragraphs", paragraphs).toString())
+        call("PATCH", "$base/v3/$lang/lessons/$id/", JSONObject().put("paragraphs", paragraphs).toString())
     }
 
     /** Creates a new (private) course; returns it. */
@@ -214,13 +224,13 @@ class LingqApi(private val key: String) {
                 .addFormDataPart("title", title.take(250)).addFormDataPart("description", "").addFormDataPart("level", "1")
                 .addFormDataPart("image", "cover." + coverExt(cover.second), cover.first.toRequestBody(cover.second.toMediaType()))
                 .build()
-            val d = JSONObject(send("POST", "$BASE/v3/$lang/collections/", form))
+            val d = JSONObject(send("POST", "$base/v3/$lang/collections/", form))
             return Course(d.getInt("id"), d.optString("title", title), d.optString("imageUrl"))
         } catch (e: ApiException) {
             AppLog.error("lingq", "Курс с обложкой не создан, пробую без неё", e)
         }
         val body = JSONObject().put("title", title.take(250)).put("description", "").put("level", 1)
-        val d = JSONObject(call("POST", "$BASE/v3/$lang/collections/", body.toString()))
+        val d = JSONObject(call("POST", "$base/v3/$lang/collections/", body.toString()))
         return Course(d.getInt("id"), d.optString("title", title))
     }
 
@@ -229,22 +239,22 @@ class LingqApi(private val key: String) {
         val form = okhttp3.MultipartBody.Builder().setType(okhttp3.MultipartBody.FORM)
             .addFormDataPart("image", "cover." + coverExt(cover.second), cover.first.toRequestBody(cover.second.toMediaType()))
             .build()
-        val t = send("PATCH", "$BASE/v3/$lang/collections/$id/", form)
+        val t = send("PATCH", "$base/v3/$lang/collections/$id/", form)
         return runCatching { JSONObject(t).optString("imageUrl").takeIf { it.isNotBlank() && it != "null" } }.getOrNull()
     }
 
     fun renameCourse(lang: String, id: Int, title: String) {
-        call("PATCH", "$BASE/v3/$lang/collections/$id/", JSONObject().put("title", title.take(250)).toString())
+        call("PATCH", "$base/v3/$lang/collections/$id/", JSONObject().put("title", title.take(250)).toString())
     }
 
     /** Deletes a lesson on LingQ (cannot be undone). */
-    fun deleteLesson(lang: String, id: Int) { call("DELETE", "$BASE/v3/$lang/lessons/$id/") }
+    fun deleteLesson(lang: String, id: Int) { call("DELETE", "$base/v3/$lang/lessons/$id/") }
 
     /** Deletes a course with its lessons on LingQ (cannot be undone). */
-    fun deleteCourse(lang: String, id: Int) { call("DELETE", "$BASE/v3/$lang/collections/$id/") }
+    fun deleteCourse(lang: String, id: Int) { call("DELETE", "$base/v3/$lang/collections/$id/") }
 
     /** Level LingQ keeps for a lesson, e.g. "Intermediate 2" ("" if none). */
-    fun lessonLevel(lang: String, id: Int): String = obj("$BASE/v3/$lang/lessons/$id/").let { o ->
+    fun lessonLevel(lang: String, id: Int): String = obj("$base/v3/$lang/lessons/$id/").let { o ->
         if (o.isNull("level")) "" else o.optString("level")
     }
 
@@ -260,11 +270,11 @@ class LingqApi(private val key: String) {
             .addFormDataPart("save", "true")
             .addFormDataPart("audio", fileName, audio)
             .build()
-        return JSONObject(send("POST", "$BASE/v3/$lang/lessons/import/", form)).getInt("id")
+        return JSONObject(send("POST", "$base/v3/$lang/lessons/import/", form)).getInt("id")
     }
 
     /** "ok", "pending" (LingQ still processes it) or "none". */
-    fun audioState(lang: String, id: Int): String = obj("$BASE/v3/$lang/lessons/$id/").let { o ->
+    fun audioState(lang: String, id: Int): String = obj("$base/v3/$lang/lessons/$id/").let { o ->
         when {
             !o.isNull("audioUrl") && o.optString("audioUrl").isNotBlank() -> "ok"
             o.optBoolean("audioPending") -> "pending"
@@ -280,6 +290,6 @@ class LingqApi(private val key: String) {
             .put("collection", course)
             .put("status", "private")
             .put("save", true)
-        return JSONObject(call("POST", "$BASE/v3/$lang/lessons/import/", body.toString())).getInt("id")
+        return JSONObject(call("POST", "$base/v3/$lang/lessons/import/", body.toString())).getInt("id")
     }
 }

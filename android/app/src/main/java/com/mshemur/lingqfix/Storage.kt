@@ -71,6 +71,18 @@ class Prefs(ctx: Context) {
     var apiKey: String
         get() = read("apiKey")
         set(v) = write("apiKey", v.trim())
+    /** Where lessons come from: "lingq" (LingQ itself) or "server" (our own server, same API paths). Per device. */
+    var backend: String
+        get() = read("backend", "lingq")
+        set(v) = write("backend", v)
+    /** Token of our own server (travels encrypted in sync under "server"). */
+    var srvToken: String
+        get() = read("srvToken")
+        set(v) = write("srvToken", v.trim())
+    /** Base address of our own server (LingQ paths after it). */
+    var srvUrl: String
+        get() = read("srvUrl", "https://lingq-sentence-splitter.pages.dev/srv/api").ifBlank { "https://lingq-sentence-splitter.pages.dev/srv/api" }
+        set(v) = write("srvUrl", v.trim().trimEnd('/'))
     var lang: String
         get() = read("lang", "de")
         set(v) = write("lang", v.trim().ifBlank { "de" })

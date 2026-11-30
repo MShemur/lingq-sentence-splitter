@@ -210,7 +210,7 @@ class SyncService(private val app: AppState) {
 
     private fun localKeys(): JSONObject {
         val p = app.prefs
-        return JSONObject().put("lingq", p.apiKey).put("gemini", p.geminiKey)
+        return JSONObject().put("lingq", p.apiKey).put("gemini", p.geminiKey).put("server", p.srvToken)
             .put("aiBase", p.aiBase).put("aiKey", p.aiKey).put("aiModel", p.aiModel).put("aiFastModel", p.aiFastModel)
             .also { o ->
                 // speech recognition keys, only when there are any (older versions do not know them)
@@ -278,6 +278,7 @@ class SyncService(private val app: AppState) {
         app.applyPrefs {
             if (v("lingq").isNotEmpty()) apiKey = v("lingq")
             if (v("gemini").isNotEmpty()) geminiKey = v("gemini")
+            if (v("server").isNotEmpty()) srvToken = v("server")
             if (v("aiBase").isNotEmpty()) aiBase = v("aiBase")
             if (v("aiKey").isNotEmpty()) aiKey = v("aiKey")
             if (v("aiModel").isNotEmpty()) aiModel = v("aiModel")

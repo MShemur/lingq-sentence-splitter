@@ -96,7 +96,11 @@ class AppState(val ctx: Context) {
     var lang by mutableStateOf(prefs.lang)
     var ghToken by mutableStateOf(prefs.ghToken)
     var trLang by mutableStateOf(prefs.trLang)
-    val api: LingqApi get() = LingqApi(apiKey)
+    var backend by mutableStateOf(prefs.backend)
+    var srvToken by mutableStateOf(prefs.srvToken)
+    /** Built on every use (no cache), so a changed key, token or source applies at once. */
+    val api: LingqApi get() =
+        if (prefs.backend == "server") LingqApi(prefs.srvToken, prefs.srvUrl, isServer = true) else LingqApi(apiKey)
     private val otherAi get() = prefs.translator == "openai"
     /** Main model: chat and retranslation (Gemini or the other service). */
     fun gemini(): Llm = if (otherAi) OpenAiCompat(prefs.aiBase, prefs.aiKey, prefs.aiModel) else Gemini(prefs.geminiKey, prefs.geminiModel)
@@ -110,6 +114,20 @@ class AppState(val ctx: Context) {
     /** An AI translator is on: Gemini, or another OpenAI-compatible service. */
     val useGemini get() = (prefs.translator == "gemini" && prefs.geminiKey.isNotBlank()) ||
         (prefs.translator == "openai" && prefs.aiKey.isNotBlank() && prefs.aiBase.isNotBlank())
+
+    /**
+     * Machine translation of a text (reader, Listen, bookmarks). The AI when it is on; on our server the
+     * translator answers 501, then the AI translates. Blocking: call from Dispatchers.IO.
+     */
+    fun translateText(lang: String, target: String, text: String): String {
+        if (useGemini) return geminiFast().sentence(prefs.promptSentence, lang, target, text)
+        val a = api
+        if (!a.isServer) return a.translate(lang, target, text)
+        return try { a.translate(lang, target, text) } catch (e: ApiException) {
+            if (e.code != 501) throw e
+            geminiFast().sentence(prefs.promptSentence, lang, target, text)
+        }
+    }
 
     var courses by mutableStateOf<List<Course>?>(null)
     /** Podcast episodes going to LingQ in the background ("Актуальные загрузки"). */
@@ -296,14 +314,21 @@ class AppState(val ctx: Context) {
     /** Changes settings right away and keeps the screen state in sync. */
     fun applyPrefs(block: Prefs.() -> Unit) {
         val oldLang = lang
+        val oldBackend = backend
         prefs.block()
         apiKey = prefs.apiKey; lang = prefs.lang; ghToken = prefs.ghToken; trLang = prefs.trLang
+        backend = prefs.backend; srvToken = prefs.srvToken
         readerTheme = prefs.readerTheme; highlight = prefs.highlight; keepAwake = prefs.keepAwake; trGap = prefs.trGap
         maxBright = prefs.maxBright
         lineSpacing = prefs.lineSpacing; paraGap = prefs.paraGap; paraIndent = prefs.paraIndent
         justify = prefs.readerJustify
         book = prefs.readerBook; wordBg = prefs.wordBg; pdfFit = prefs.pdfFit
         if (oldLang != lang) courses = null
+        // another source (LingQ <-> our server): its courses replace the shown ones
+        if (oldBackend != backend) {
+            courses = null; loadCourses(force = true); loadRecent()
+            if (backend == "server") syncPdfBooks()
+        }
     }
 
     fun saveSettings(key: String, language: String, token: String, translation: String) {
@@ -588,6 +613,7 @@ class AppState(val ctx: Context) {
         SnipdWatch.rebind(ctx)
         restoreJobs()
         watchJobs()
+        if (prefs.backend == "server") syncPdfBooks()
         scope.launch(Dispatchers.IO) { AudioCache.purgeOld(ctx) }
         AudioEngine.onListen = { k, t, i, u -> onListen(k, t, i, u) }
         AudioEngine.onDuration = { k, ms -> onDuration(k, ms) }
@@ -639,12 +665,18 @@ class AppState(val ctx: Context) {
         }
     }
 
+    /** Two-way sync of the PDF books with our server (server mode only; SrvFiles.syncPdf runs one at a time). */
+    fun syncPdfBooks() {
+        scope.launch { SrvFiles.syncPdf(this@AppState) }
+    }
+
     fun deletePdfBook(id: Int) {
         scope.launch {
-            withContext(Dispatchers.IO) { PdfBooks.deleteLocal(ctx, id) }
+            withContext(Dispatchers.IO) { PdfBooks.deleteLocal(ctx, id) }   // writes the tombstone
             forgetLesson(lang, id)
             loadPdfBooks()
             say("PDF-книга удалена")
+            syncPdfBooks()   // the sync removes the server copy of the doc once nothing names it
         }
     }
 
@@ -653,6 +685,7 @@ class AppState(val ctx: Context) {
         scope.launch {
             withContext(Dispatchers.IO) { PdfBooks.renameLocal(ctx, id, title) }
             loadPdfBooks()
+            syncPdfBooks()
         }
     }
 
@@ -958,6 +991,7 @@ class ImportSession(private val app: AppState) {
                 }
                 pdfDraft = null; cover = null
                 app.loadPdfBooks()
+                app.syncPdfBooks()
                 app.toRoot()
                 app.go(Screen.Reader(ReaderSession(app, lang, b.lesson())))
             } catch (e: Throwable) {

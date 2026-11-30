@@ -255,6 +255,7 @@ fun LessonDeleteDialog(state: AppState, s: ReaderSession, onClose: () -> Unit) {
                                 if (s.local) PdfBooks.deleteLocal(state.ctx, s.lesson.id) else state.api.deleteLesson(s.lang, s.lesson.id)
                             }
                             if (s.local) state.loadPdfBooks()
+                            if (s.local) state.syncPdfBooks()
                             AppLog.add("reader", "Урок ${s.lesson.id} «${s.title}» удалён")
                             state.forgetLesson(s.lang, s.lesson.id)
                             onClose()

@@ -68,10 +68,8 @@ object ListenTranslate {
         return parse(o.optJSONArray("paragraphs") ?: JSONArray(), app.trLang).also { segs[k] = it }
     }
 
-    private suspend fun translate(app: AppState, lang: String, text: String): String = withContext(Dispatchers.IO) {
-        if (app.useGemini) app.geminiFast().sentence(app.prefs.promptSentence, lang, app.trLang, text)
-        else app.api.translate(lang, app.trLang, text)
-    }.trim()
+    private suspend fun translate(app: AppState, lang: String, text: String): String =
+        withContext(Dispatchers.IO) { app.translateText(lang, app.trLang, text) }.trim()
 
     /** Double press: the sentence sounding now (the one before if it has only just begun). */
     fun speakCurrent(ctx: Context) {

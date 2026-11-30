@@ -624,7 +624,7 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
                     if (phrasePins.containsKey(key)) phrasePins[key] = phraseBest.orEmpty()
                 } else {
                     val h = runCatching { hints(text) }.getOrDefault(emptyList())
-                    val t = withContext(Dispatchers.IO) { app.api.translate(lang, target, text) }
+                    val t = withContext(Dispatchers.IO) { app.translateText(lang, target, text) }
                     if (phrase != p) return@launch
                     phraseBest = chosen[text.lowercase()] ?: t
                     phraseOptions = dedupe(listOf(t) + h.take(8))
@@ -651,6 +651,7 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
         phraseBest = m
         phrasePins[phraseKey(p.sent, p.from, p.to)] = m
         persist()
+        saveDict(p.text, m)
     }
 
     fun closePhrase() { phrase = null; clearSelection() }
@@ -1243,10 +1244,7 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
         sentTr[id]?.takeIf { it.isNotEmpty() && !it.startsWith("⚠") }?.let { return it }
         val s = sentById.getValue(id)
         if (local && !app.useGemini) throw ApiException(NO_AI_LOCAL)
-        val t = s.translations[target] ?: withContext(Dispatchers.IO) {
-            if (app.useGemini) app.geminiFast().sentence(app.prefs.promptSentence, lang, target, s.plain)
-            else app.api.translate(lang, target, s.plain)
-        }
+        val t = s.translations[target] ?: withContext(Dispatchers.IO) { app.translateText(lang, target, s.plain) }
         sentTr[id] = t
         keepTr(id, t)
         return t
@@ -1278,7 +1276,7 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
             try {
                 val current = sentTr[id]?.takeIf { it.isNotEmpty() && !it.startsWith("⚠") } ?: s.translations[target].orEmpty()
                 val t = withContext(Dispatchers.IO) {
-                    if (app.useGemini) app.gemini().retranslate(app.prefs.promptRetranslate, lang, target, s.plain, current)
+                    if (app.useGemini || app.api.isServer) app.gemini().retranslate(app.prefs.promptRetranslate, lang, target, s.plain, current)
                     else app.api.retranslate(lang, lesson.id, s.lingqIndex, target).let { r -> r[s.lingqIndex] ?: r.values.firstOrNull() }
                 }
                 if (t.isNullOrBlank()) app.say("Переводчик не вернул перевод") else { sentTr[id] = t.trim(); keepTr(id, t.trim()) }
@@ -1381,7 +1379,7 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
         val tr = runCatching { sentenceTranslation(ref.sent) }.getOrDefault("").lowercase()
         return pickByTranslation(hs, tr)
             ?: hs.firstOrNull()
-            ?: withContext(Dispatchers.IO) { app.api.translate(lang, target, word) }
+            ?: withContext(Dispatchers.IO) { app.translateText(lang, target, word) }
     }
 
     // --- translations above words hidden for a while (to test oneself) ---
@@ -1545,6 +1543,18 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
         pins.keys.filter { word(it).equals(word(ref), ignoreCase = true) }.forEach { pins[it] = m }
         if (!panelActive) popup = null
         persist()
+        saveDict(word(ref), m)
+    }
+
+    /** Our server: the meaning the user chose goes to its dictionary too (fire and forget, errors only logged). */
+    private fun saveDict(term: String, meaning: String) {
+        val a = app.api
+        if (!a.isServer) return
+        val tg = target
+        app.scope.launch {
+            runCatching { withContext(Dispatchers.IO) { a.addDict(lang, term, tg, meaning) } }
+                .onFailure { AppLog.error("dict", "Выбор перевода не сохранён на сервере", it) }
+        }
     }
 
     fun unpin(ref: WordRef) {
