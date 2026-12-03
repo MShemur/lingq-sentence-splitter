@@ -51,6 +51,10 @@ Platform-specific things (APK updates, iPad gestures) are not listed.
   importer/session.ts (picsOf, bookPics.save), reader/session.ts (pics), reader/Reader.tsx (Pics, PicViewer), styles.css.
 ## Done
 
+- web v1.99-1.103 + android v1.172-175 (2026-12-03): server without Gemini; big audio in 50 MB parts; storage clean-up;
+  no LingQ wording in server mode (both); Snipd links always play (android only, web has no Snipd); Android tablet layout
+  ported from the iPad web reader (docked panel, 820 dp column, two-page spread). Nothing left to port.
+
 - notes 20261127-071253-android / 20261127-072943-web -> android v1.164, web v1.91: «назад» = the screen seen before.
   A tab opened from inside a screen (player from the podcast list / a feed / a lesson / the mini player) keeps the
   previous stack (AppState.kt history / app.ts tabHistory, filled in switchTab); back restores it; bottom-bar taps clear
