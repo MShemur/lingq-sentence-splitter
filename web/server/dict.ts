@@ -163,7 +163,8 @@ async function translate(req: Request, env: Env, lang: string): Promise<Response
 
   const prompt = `Translate from ${source} to ${target}. Answer with the translation only.\n\n${text}`
   const translated = await geminiText(env, prompt, false)
-  if (!translated || !translated.trim()) return fail(502, `Translation failed${lastGeminiError ? ': ' + lastGeminiError : '.'}`)
+  // 501 (not 502): the apps then translate with their own AI instead of showing an error or retrying
+  if (!translated || !translated.trim()) return fail(501, `Translation failed${lastGeminiError ? ': ' + lastGeminiError : '.'}`)
   return json({ translations: [{ translatedText: translated.trim() }] })
 }
 

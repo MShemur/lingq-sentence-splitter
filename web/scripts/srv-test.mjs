@@ -256,6 +256,25 @@ async function main() {
     check('unknown route -> 404', unk.status === 404, `status ${unk.status}`)
   })
 
+  // --- private file store (PDF books, book pictures) ---
+  await group('files', async () => {
+    const bytes = new Uint8Array(70000).map((_, i) => i % 251)
+    const put = await call('/srv/api/files/srvtest/x/a.bin', { method: 'PUT', form: bytes })
+    check('PUT files/... -> 200', put.status === 200, `status ${put.status}`)
+    const get = await call('/srv/api/files/srvtest/x/a.bin')
+    check('GET files/... same bytes', get.buf?.length === bytes.length && get.buf?.[500] === bytes[500], `len ${get.buf?.length}`)
+    const anon = await call('/srv/api/files/srvtest/x/a.bin', { auth: false })
+    check('GET files/... without token -> 401', anon.status === 401, `status ${anon.status}`)
+    const ls = await call('/srv/api/files/?prefix=srvtest/')
+    check('list files by prefix', (ls.data?.files ?? []).some((f) => f.path === 'srvtest/x/a.bin'), JSON.stringify(ls.data))
+    const bad = await call('/srv/api/files/?prefix=srvtest', { method: 'DELETE' })
+    check('DELETE prefix without trailing / -> 400', bad.status === 400, `status ${bad.status}`)
+    const del = await call('/srv/api/files/?prefix=srvtest/', { method: 'DELETE' })
+    check('DELETE prefix -> 200', del.status === 200, `status ${del.status}`)
+    const gone = await call('/srv/api/files/srvtest/x/a.bin')
+    check('deleted file -> 404', gone.status === 404, `status ${gone.status}`)
+  })
+
   // --- deletes ---
   await group('delete', async () => {
     const dl = await call(`/srv/api/v3/de/lessons/${state.l1}/`, { method: 'DELETE' })
