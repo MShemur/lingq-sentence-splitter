@@ -29,8 +29,8 @@ class ImportService : Service() {
 
         private fun channels(ctx: Context) {
             val nm = ctx.getSystemService(NotificationManager::class.java)
-            nm.createNotificationChannel(NotificationChannel(CH, "Загрузка в LingQ", NotificationManager.IMPORTANCE_LOW))
-            nm.createNotificationChannel(NotificationChannel(CH_DONE, "Загрузка в LingQ: готово / ошибка", NotificationManager.IMPORTANCE_DEFAULT))
+            nm.createNotificationChannel(NotificationChannel(CH, "Загрузка урока",NotificationManager.IMPORTANCE_LOW))
+            nm.createNotificationChannel(NotificationChannel(CH_DONE, "Загрузка урока: готово / ошибка", NotificationManager.IMPORTANCE_DEFAULT))
         }
 
         private fun openApp(ctx: Context): PendingIntent = PendingIntent.getActivity(
@@ -50,7 +50,7 @@ class ImportService : Service() {
                 .setContentIntent(openApp(ctx))
                 .build()
 
-        private var lastTitle = "LangUp: загрузка в LingQ"
+        private var lastTitle = "LangUp: загрузка урока"
         private var lastText = "Готовлю…"
         private var lastProgress = 0f
 

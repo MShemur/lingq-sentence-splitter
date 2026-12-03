@@ -112,7 +112,7 @@ class Highlight(val key: String, val name: String, val bgLight: Color, val textL
 
 val HIGHLIGHTS = listOf(
     Highlight("green", "Зелёный", Color(0x3343A047), Color(0xFF2E7D32), Color(0x5543A047), Color(0xFF81C784)),
-    Highlight("yellow", "Жёлтый (LingQ)", Color(0x99FFD54F), Color(0xFF8D6200), Color(0x66FFC107), Color(0xFFFFD54F)),
+    Highlight("yellow", "Жёлтый", Color(0x99FFD54F), Color(0xFF8D6200), Color(0x66FFC107), Color(0xFFFFD54F)),
     Highlight("blue", "Голубой", Color(0x4D42A5F5), Color(0xFF1565C0), Color(0x6642A5F5), Color(0xFF90CAF9)),
     Highlight("pink", "Розовый", Color(0x4DF06292), Color(0xFFC2185B), Color(0x66F06292), Color(0xFFF48FB1)),
     Highlight("purple", "Сиреневый", Color(0x4DAB47BC), Color(0xFF7B1FA2), Color(0x66AB47BC), Color(0xFFCE93D8)),

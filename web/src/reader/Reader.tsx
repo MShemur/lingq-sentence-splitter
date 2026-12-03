@@ -239,7 +239,7 @@ export function ReaderScreen({ s }: { s: ReaderSession }) {
           actions={<button class="btn text" onClick={() => { s.levelResult.value = null }}>OK</button>}>
           <p><b>{levelName(s.levelResult.value[0])}</b></p>
           {!!s.levelResult.value[1] && <p>{s.levelResult.value[1]}</p>}
-          <p class="hint">Уровень сохранён в уроке на LingQ.</p>
+          <p class="hint">Уровень сохранён в уроке.</p>
         </Dialog>
       )}
     </div>
@@ -261,7 +261,7 @@ function ReaderActions({ s }: { s: ReaderSession }) {
           <button class="btn text" onClick={() => setAiAsk(false)}>Отмена</button>
           <button class="btn text" onClick={() => { setAiAsk(false); void s.cleanWithAi() }}>Обработать</button>
         </>}>
-          <p>ИИ уберёт из текста урока мусор (номера страниц, колонтитулы, сноски, разорванные строки) и сохранит его в LingQ.
+          <p>ИИ уберёт из текста урока мусор (номера страниц, колонтитулы, сноски, разорванные строки) и сохранит его в уроке.
             Предложения, которые изменятся, потеряют перевод и время в аудио. Копия старого текста сохранится в резервных копиях.</p>
         </Dialog>
       )}
@@ -1223,7 +1223,7 @@ function SentenceEditDialog({ s, id }: { s: ReaderSession; id: number }) {
           <textarea rows={3} value={tr} disabled={saving} onInput={(e) => setTr((e.target as HTMLTextAreaElement).value)} />
         </label>
         <p class="hint">
-          Изменения сохранятся в уроке на LingQ (копия урока до правки — в «Резервных копиях»).
+          Изменения сохранятся в уроке (копия урока до правки — в «Резервных копиях»).
           Переводы слов этого предложения сбросятся, если изменить текст.
         </p>
         {s.editError.value && <p class="error-text">{s.editError.value}</p>}

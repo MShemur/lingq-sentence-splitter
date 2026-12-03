@@ -352,7 +352,7 @@ private fun titleOf(state: AppState, s: Screen): String = when (s) {
     is Screen.Chat -> s.session.title
     Screen.Bookmarks -> "Закладки"
     Screen.Settings -> "Настройки"
-    Screen.SettingsLingq -> "Аккаунт LingQ"
+    Screen.SettingsLingq -> "Источник уроков"
     Screen.SettingsTranslation -> "Перевод и ИИ"
     Screen.SettingsPrompts -> "Промпты ИИ"
     Screen.SettingsUpdates -> "Обновления"
@@ -371,7 +371,7 @@ private fun titleOf(state: AppState, s: Screen): String = when (s) {
     is Screen.WordStats -> "Слова по урокам"
     is Screen.Lessons -> s.title
     is Screen.Check -> s.session.label
-    is Screen.Import -> "Загрузка в LingQ"
+    is Screen.Import -> "Загрузка урока"
 }
 
 @Composable
@@ -515,7 +515,7 @@ private fun CheckScreen(s: CheckSession) {
     }
     if (confirm) AlertDialog(
         onDismissRequest = { confirm = false },
-        title = { Text("Записать в LingQ?") },
+        title = { Text("Записать в урок?") },
         text = { Text("Будет изменено уроков: ${s.results.size}. Перед записью сохраняется копия каждого урока.") },
         confirmButton = { TextButton(onClick = { confirm = false; s.apply() }) { Text("Записать") } },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text("Отмена") } },
@@ -737,10 +737,10 @@ private fun ImportScreen(state: AppState, s: ImportSession) {
         }
         if (!s.pasteMode && s.items.isEmpty() && !s.loading && s.pdfDraft == null) Text(
             "Текст из буфера, TXT, EPUB, PDF (выбранные страницы, и сканы), фото страниц — распознаются на телефоне, бесплатно. " +
-                "PDF-книга: остаётся только на телефоне (в LingQ не загружается), в читалке — сами страницы PDF, " +
+                "PDF-книга: остаётся только на телефоне (в уроки не загружается), в читалке — сами страницы PDF, " +
                 "слова на них нажимаются как в тексте, переводит Gemini. " +
                 "Аудио: выберите кусок (например 10 минут), он распознаётся сервисом из настроек и загружается в урок вместе с текстом. " +
-                "Потом очистите текст от мусора и загрузите в LingQ.",
+                "Потом очистите текст от мусора и загрузите как урок.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (s.loading) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -873,7 +873,7 @@ private fun ImportScreen(state: AppState, s: ImportSession) {
                     Text(
                         "${d.pages.size} стр., ${if (s.pdfAsides || d.ordered == 0) d.words else d.mainWords} слов. " +
                             (if (d.ordered > 0) "Порядок чтения от Gemini: ${d.ordered} из ${d.pages.size} стр. " else "") +
-                            "Книга сохранится только на телефоне (в LingQ не загружается) " +
+                            "Книга сохранится только на телефоне (в уроки не загружается) " +
                             "и появится в библиотеке. Переводы слов и предложений — от Gemini (ваш ключ), они запоминаются в книге.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer,
                     )
@@ -963,7 +963,7 @@ private fun ImportScreen(state: AppState, s: ImportSession) {
 
         if (s.pasteMode || s.items.isNotEmpty()) {
             HorizontalDivider()
-            Text("Курс в LingQ (язык: ${state.lang})", style = MaterialTheme.typography.labelLarge)
+            Text("Курс (язык: ${state.lang})", style = MaterialTheme.typography.labelLarge)
             Box {
                 OutlinedButton(onClick = { courseMenu = true }, modifier = Modifier.fillMaxWidth()) {
                     Text(
@@ -1017,10 +1017,13 @@ private fun ImportScreen(state: AppState, s: ImportSession) {
                     if (state.useGemini) ", ИИ ставит уровень сложности (A1–C2)." else ". Уровень ставит ИИ — нужен Gemini или другой ИИ: Настройки → Перевод и ИИ.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (s.audioUri != null && s.pasteMode) Text(
-                "С аудио получается один урок, даже очень длинный: LingQ берёт за раз около 6000 слов, остальное дописывается после.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            ) else Row(verticalAlignment = Alignment.CenterVertically) {
+            if (s.audioUri != null && s.pasteMode) {
+                // the 6000-word chunk note is LingQ's limit: shown in LingQ mode only
+                if (state.backend != "server") Text(
+                    "С аудио получается один урок, даже очень длинный: LingQ берёт за раз около 6000 слов, остальное дописывается после.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Делить длинные тексты по", Modifier.weight(1f))
                 OutlinedTextField(
                     s.splitWords, { v -> s.splitWords = v.filter { it.isDigit() }; state.prefs.splitWords = s.splitWords }, Modifier.width(96.dp),
@@ -1067,7 +1070,7 @@ private fun ImportScreen(state: AppState, s: ImportSession) {
         }
         // lessons already on LingQ: check / fix the sentence split by link (was the «Импорт» hub screen)
         HorizontalDivider(Modifier.padding(top = 12.dp))
-        Text("Уже на LingQ", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        Text("Уже в уроках", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         Text(
             "Исправить разбивку на предложения у готового урока или курса. Для своих курсов то же есть в меню ⋮ курса и урока.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1082,7 +1085,7 @@ private fun ImportScreen(state: AppState, s: ImportSession) {
         var link by remember { mutableStateOf("") }
         OutlinedTextField(
             link, { link = it }, Modifier.fillMaxWidth(),
-            placeholder = { Text("Ссылка на урок или курс LingQ") }, singleLine = true,
+            placeholder = { Text("Ссылка на урок или курс") }, singleLine = true,
             trailingIcon = {
                 if (link.isBlank()) TextButton(onClick = { clipboard.getText()?.text?.let { link = it } }) { Text("Вставить") }
                 else IconButton(onClick = { link = "" }) { Icon(Icons.Filled.Clear, contentDescription = "Очистить") }
@@ -1109,7 +1112,7 @@ private fun BackupsScreen(state: AppState) {
     when {
         l == null -> Loading()
         l.isEmpty() -> Text(
-            "Копий нет. Они появляются при каждой записи в LingQ и хранятся ${Backups.KEEP_DAYS} дня.",
+            "Копий нет. Они появляются при каждой записи в урок и хранятся ${Backups.KEEP_DAYS} дня.",
             Modifier.padding(16.dp),
         )
         else -> LazyColumn(Modifier.fillMaxSize()) {

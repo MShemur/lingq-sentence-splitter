@@ -52,10 +52,10 @@ export async function call(method: string, url: string, body?: unknown, key = au
         body: body instanceof FormData || body instanceof Blob ? body : body !== undefined ? JSON.stringify(body) : undefined,
       })
     } catch {
-      log('lingq', `${method} ${shortUrl(url)} ✗ нет связи`)
+      log('api',`${method} ${shortUrl(url)} ✗ нет связи`)
       throw new ApiError('Нет связи с сервером')
     }
-    log('lingq', `${method} ${shortUrl(url)} ${r.status} ${Date.now() - t0} мс`)
+    log('api',`${method} ${shortUrl(url)} ${r.status} ${Date.now() - t0} мс`)
     if ((r.status === 429 || r.status >= 500) && attempt < 4) {
       const ra = Number(r.headers.get('Retry-After'))
       await sleep(1000 * (ra > 0 ? ra : 5 * (attempt + 1)))
@@ -168,7 +168,7 @@ export async function createCourse(lang: string, title: string, cover?: Blob | n
       const d = await call('POST', `/api/v3/${lang}/collections/`, f)
       return { id: d.id, title: d.title ?? title, imageUrl: image(d.imageUrl) }
     } catch (e) {
-      log('lingq', `Курс с обложкой не создан, пробую без неё: ${(e as Error).message}`)
+      log('api',`Курс с обложкой не создан, пробую без неё: ${(e as Error).message}`)
     }
   }
   const d = await call('POST', `/api/v3/${lang}/collections/`, { title: title.slice(0, 250), description: '', level: 1 })
@@ -226,7 +226,7 @@ async function uploadInParts(audio: Blob, fileName: string, onProgress?: (fracti
           // a refused part (4xx) will not get better; call() itself already repeats 429 / 5xx
           const st = (e as ApiError).status ?? 0
           if (attempt >= 2 || (st >= 400 && st < 500)) throw e
-          log('lingq', `Часть ${n} не отправлена, повтор ${attempt + 1}: ${(e as Error).message}`)
+          log('api',`Часть ${n} не отправлена, повтор ${attempt + 1}: ${(e as Error).message}`)
           await sleep(attempt === 0 ? 2000 : 4000)
         }
       }
@@ -270,6 +270,7 @@ export async function audioState(lang: string, id: number): Promise<'ok' | 'pend
  * re-splits the sentences, overwriting anything saved before. Wait until done.
  */
 export async function waitProcessed(lang: string, id: number, timeoutMs = 180_000) {
+  if (isServer()) return // our server never processes a lesson
   const end = Date.now() + timeoutMs
   while (Date.now() < end) {
     let status = 'locked'
@@ -277,7 +278,7 @@ export async function waitProcessed(lang: string, id: number, timeoutMs = 180_00
     if (status !== 'I' && status !== 'locked') return
     await sleep(3000)
   }
-  throw new ApiError(`LingQ слишком долго обрабатывает урок ${id} — проверьте его позже`)
+  throw new ApiError(`Урок ${id} слишком долго обрабатывается — проверьте его позже`)
 }
 
 /** Popular user meanings of a word (most popular first), as in LingQ's word pop-up. */
@@ -327,7 +328,7 @@ export async function translate(lang: string, target: string, text: string): Pro
   } catch (e) {
     if (!isServer() || (e as ApiError).status !== 501) throw e
     if (!useGemini()) throw new ApiError('Свой сервер не переводит: включите ИИ (Настройки → Перевод и ИИ)')
-    log('lingq', 'Сервер не переводит — перевод делает ИИ')
+    log('api','Сервер не переводит — перевод делает ИИ')
     return gemini.sentence(prompt.sentence(), lang, target, text)
   }
   return out.filter(Boolean).join(' ')
@@ -340,7 +341,7 @@ export async function translate(lang: string, target: string, text: string): Pro
 export function saveDict(lang: string, term: string, locale: string, text: string) {
   if (!isServer()) return
   call('POST', '/api/dict/', { lang, term, locale, text })
-    .catch((e) => log('lingq', `Словарь сервера не сохранил: ${(e as Error).message}`))
+    .catch((e) => log('api',`Словарь сервера не сохранил: ${(e as Error).message}`))
 }
 
 /**

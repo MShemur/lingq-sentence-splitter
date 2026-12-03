@@ -95,7 +95,7 @@ fun CourseMenu(state: AppState, s: Screen.Lessons) {
                 onClick = {
                     open = false
                     state.setArchived(s.course.id, !archived)
-                    state.say(if (archived) "Курс снова в библиотеке" else "Курс убран в архив (на LingQ он остался)")
+                    state.say(if (archived) "Курс снова в библиотеке" else "Курс убран в архив (сам курс не удалён)")
                 },
             )
             HorizontalDivider()
@@ -181,7 +181,7 @@ private fun CourseDeleteDialog(state: AppState, s: Screen.Lessons, onClose: () -
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     "«${s.title}»" + (if (n != null) " и ${n} ${plural(n, "урок", "урока", "уроков")} в нём" else "") +
-                        " будут удалены на LingQ. Отменить это нельзя.",
+                        " будут удалены. Отменить это нельзя.",
                 )
                 Text(
                     "Если курс просто мешает в библиотеке — уберите его в архив: он скроется только здесь.",
@@ -239,7 +239,7 @@ fun LessonDeleteDialog(state: AppState, s: ReaderSession, onClose: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     if (s.local) "PDF-книга «${s.title}» будет удалена с телефона вместе с переводами. Отменить это нельзя."
-                    else "«${s.title}» будет удалён на LingQ вместе с переводами и аудио. Отменить это нельзя.",
+                    else "«${s.title}» будет удалён вместе с переводами и аудио. Отменить это нельзя.",
                 )
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
@@ -284,7 +284,7 @@ fun ArchiveScreen(state: AppState) {
     if (list.isEmpty()) {
         Text(
             "Архив пуст. Курс убирается сюда из его меню ⋮ → «В архив»: он скрывается в библиотеке и плеере " +
-                "только на этом устройстве, на LingQ ничего не меняется.",
+                "только на этом устройстве, в курсе ничего не меняется.",
             Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         return

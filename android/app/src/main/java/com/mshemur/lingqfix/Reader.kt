@@ -927,7 +927,7 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
                         Triple(count, idx, 0)
                     } catch (e: Throwable) {
                         // LingQ refused to overwrite: a new lesson "… (исправлено)" in the same course, the old one stays
-                        AppLog.error("reader", "Урок ${lesson.id}: LingQ не сохранил обработанный текст, делаю новый урок", e)
+                        AppLog.error("reader", "Урок ${lesson.id}: обработанный текст не сохранился, делаю новый урок", e)
                         if (courseId <= 0) throw e
                         val text = (0 until out.length()).joinToString("\n\n") { i ->
                             val ss = out.getJSONObject(i).getJSONArray("sentences")
@@ -938,7 +938,7 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
                 }
                 if (copyId > 0) {
                     AppLog.add("reader", "Урок ${lesson.id}: обработанный текст — новый урок $copyId")
-                    app.sayLong("LingQ не дал перезаписать урок — сделан новый урок «$title (исправлено)» в том же курсе")
+                    app.sayLong("Урок не удалось перезаписать — сделан новый урок «$title (исправлено)» в том же курсе")
                 } else {
                     AppLog.add("reader", "Урок ${lesson.id}: ИИ обработал текст, было $before предложений, стало $after")
                     val msg = "Текст обработан: было $before предложений, стало $after. Копия старого — в резервных копиях"
@@ -1878,7 +1878,7 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
         }
         withContext(Dispatchers.IO) {
             val paras = app.api.editor(lang, lesson.id)
-            val js = findSentence(paras, s) ?: throw ApiException("Предложение не найдено в уроке на LingQ — обновите урок")
+            val js = findSentence(paras, s) ?: throw ApiException("Предложение не найдено в уроке — обновите урок")
             app.backups.save(lang, Lesson(lesson.id, title), JSONArray(paras.toString()))
             if (newText != s.text) {
                 js.put("text", newText)
@@ -2030,7 +2030,7 @@ fun SentenceEditDialog(s: ReaderSession) {
                 )
                 Text(
                     (if (s.local) "Изменения сохранятся в книге на телефоне. "
-                    else "Изменения сохранятся в уроке на LingQ (копия урока до правки — в «Резервных копиях»). ") +
+                    else "Изменения сохранятся в уроке (копия урока до правки — в «Резервных копиях»). ") +
                         "Переводы слов этого предложения сбросятся, если изменить текст.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -2337,7 +2337,7 @@ private fun ReaderHelp(onClose: () -> Unit) {
             "Долгое нажатие и, не отпуская, провести по соседним словам — перевод нескольких слов вместе.",
         ),
         "PDF-книга" to listOf(
-            "PDF-книга хранится только на телефоне (в LingQ не загружается) и показывает страницы PDF как есть; " +
+            "PDF-книга хранится только на телефоне (в уроки не загружается) и показывает страницы PDF как есть; " +
                 "слова на них работают как в тексте: касание, двойное касание, долгое нажатие.",
             "Переводы слов, фраз и предложений делает Gemini (ваш ключ, лёгкая модель); они запоминаются в книге и второй раз не запрашиваются.",
             "Страница открывается по ширине экрана: вверх-вниз — двигать страницу, влево-вправо — листать; " +
@@ -2347,7 +2347,7 @@ private fun ReaderHelp(onClose: () -> Unit) {
         ),
         "Предложения" to listOf(
             "Долгое нажатие на слово — перевод предложения (ещё раз — скрыть). У перевода — чат о предложении.",
-            "В режиме «По предложениям» ⋮ — исправить предложение (сохраняется в уроке на LingQ), слушать отсюда " +
+            "В режиме «По предложениям» ⋮ — исправить предложение (сохраняется в уроке), слушать отсюда " +
                 "(если у урока есть аудио), размер текста; значок закладки — в закладки.",
             "У перевода предложения — ↻ «перевести заново»; касание перевода скрывает его.",
             "Внизу «Переводы» — показать переводы всех предложений сразу.",
@@ -2370,7 +2370,7 @@ private fun ReaderHelp(onClose: () -> Unit) {
             "Играет и в фоне: управление в шторке, на экране блокировки и кнопками наушников.",
         ),
         "Меню и кнопки" to listOf(
-            "⋮ → «Определить уровень (ИИ)» — ИИ оценивает текст (A1–C2) и записывает уровень урока в LingQ.",
+            "⋮ → «Определить уровень (ИИ)» — ИИ оценивает текст (A1–C2) и сохраняет уровень урока.",
             "Закладка вверху — закладки этого урока; все закладки — в библиотеке.",
             "«Чат» внизу — разговор с ИИ о всём тексте.",
             "⋮ → «Настройки чтения…»: фон страницы, цвет выделения слов, расстояния, сколько экран не гаснет.",
@@ -2462,7 +2462,7 @@ fun ReaderScreen(s: ReaderSession) {
         text = {
             Text(
                 "ИИ почистит текст урока, как при импорте: уберёт номера страниц, колонтитулы, сноски и мусор, " +
-                    "склеит разорванные строки. Урок на LingQ перезапишется. Неизменённые предложения сохранят перевод " +
+                    "склеит разорванные строки. Урок перезапишется. Неизменённые предложения сохранят перевод " +
                     "и время аудио, у изменённых их не будет. Копия старого урока останется на телефоне (резервные копии).",
             )
         },
@@ -2473,7 +2473,7 @@ fun ReaderScreen(s: ReaderSession) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { s.levelResult = null },
             title = { Text("Уровень: ${levelName(lvl)}") },
-            text = { Text((if (why.isNotBlank()) "$why\n\n" else "") + "Сохранено в уроке на LingQ.") },
+            text = { Text((if (why.isNotBlank()) "$why\n\n" else "") + "Сохранено в уроке.") },
             confirmButton = { TextButton(onClick = { s.levelResult = null }) { Text("OK") } },
         )
     }

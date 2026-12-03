@@ -165,7 +165,7 @@ class BgJob(
             imp.error?.let { throw ApiException(it) }
             if (t.course != null) { imp.course = t.course; imp.newCourse = false } else { imp.newCourse = true; imp.newCourseTitle = t.newTitle }
             imp.coverToCourse = t.cover && imp.cover != null
-            step("Загружаю в LingQ…")
+            step("Загружаю урок…")
             imp.run()
             delay(100)
             waitWhile {
@@ -255,7 +255,7 @@ fun EpisodeSheet(state: AppState, j: BgJob, onClose: () -> Unit) {
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("В LingQ", style = MaterialTheme.typography.titleLarge)
+            Text("В урок", style = MaterialTheme.typography.titleLarge)
             Text(j.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (j.error == null) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)

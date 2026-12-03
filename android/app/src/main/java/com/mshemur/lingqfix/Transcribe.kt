@@ -815,7 +815,7 @@ fun SettingsSpeech(state: AppState) {
     val uri = LocalUriHandler.current
     Page {
         Hint(
-            "Аудио без текста (подкаст, запись) превращается в урок: текст распознаётся, аудио загружается в LingQ вместе с ним, " +
+            "Аудио без текста (подкаст, запись) превращается в урок: текст распознаётся, аудио загружается вместе с уроком, " +
                 "у каждого предложения своё время. Загрузить → «Аудио → текст».",
         )
         Text("Сервис", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)

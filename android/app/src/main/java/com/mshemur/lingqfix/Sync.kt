@@ -451,7 +451,7 @@ fun SettingsSync(state: AppState) {
         HorizontalDivider()
         Text("Ключи", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         Text(
-            "Ключи LingQ, Gemini и другого ИИ (DeepSeek и т. п.) переходят на другое устройство зашифрованными этим паролем. " +
+            "Ключи (LingQ, токен сервера, Gemini и другой ИИ — DeepSeek и т. п.) переходят на другое устройство зашифрованными этим паролем. " +
                 "Задайте одинаковый пароль на телефоне и на iPad. Пароль хранится только на устройстве; без него ключи на GitHub " +
                 "не прочитать. Забыли пароль — задайте новый, ключи зашифруются заново. GitHub-токен не передаётся: " +
                 "его нужно ввести на каждом устройстве.",

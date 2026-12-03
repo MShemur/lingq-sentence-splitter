@@ -90,7 +90,7 @@ export class BgJob {
       if (this.cancelled) return
       if (t.course) { imp.course.value = t.course; imp.newCourse.value = false } else { imp.newCourse.value = true; imp.newCourseTitle.value = t.newTitle }
       imp.coverToCourse.value = t.cover && !!imp.cover.value
-      this.status.value = 'Загружаю в LingQ…'
+      this.status.value = 'Загружаю урок…'
       stop.push(imp.log.subscribe((lines) => {
         const last = lines[lines.length - 1]
         if (last && !this.done.value) this.status.value = last.replace(/^[^\p{L}\p{N}]+/u, '').slice(0, 120)

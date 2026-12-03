@@ -52,7 +52,7 @@ object SrvFiles {
     /** One request with the server token and the app's User-Agent. Blocking: call from Dispatchers.IO. */
     private fun call(app: AppState, method: String, url: String, body: RequestBody? = null): Pair<Int, ByteArray> {
         val token = app.prefs.srvToken
-        if (token.isBlank()) throw ApiException("Не задан токен сервера (⚙ Настройки → LingQ)")
+        if (token.isBlank()) throw ApiException("Не задан токен сервера (⚙ Настройки → Источник уроков)")
         val req = Request.Builder().url(url)
             .header("Authorization", "Token $token")
             .header("User-Agent", "lingq-lesson-fixer/1.0")

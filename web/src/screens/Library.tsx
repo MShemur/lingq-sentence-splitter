@@ -143,7 +143,7 @@ export function CoursesScreen() {
           {!noKey && <TodayCard />}
           {noKey ? (
             <div class="card error-container">
-              <span class="grow">Укажите API-ключ LingQ</span>
+              <span class="grow">{prefs.backend.value === 'server' ? 'Укажите токен сервера (⚙ Настройки)' : 'Укажите API-ключ LingQ'}</span>
               <button class="btn text" onClick={() => go({ k: 'settingsLingq' })}>Настроить</button>
             </div>
           ) : (

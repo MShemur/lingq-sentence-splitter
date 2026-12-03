@@ -50,7 +50,7 @@ export function EpisodeSheet({ j, onClose }: { j: BgJob; onClose: () => void }) 
   return (
     <Sheet onClose={cancel}>
       <div class="ep-sheet">
-        <h2 class="sheet-title">В LingQ</h2>
+        <h2 class="sheet-title">Загрузка уроков</h2>
         <div class="pod-title">{j.title}</div>
         <div class="row-status"><span class="spinner-sm" />{j.status.value}{pct > 0 && pct < 100 ? ` · ${pct} %` : ''}</div>
         <label class="field">

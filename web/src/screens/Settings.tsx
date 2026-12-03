@@ -48,13 +48,13 @@ export function SettingsRoot() {
     <Page title="Настройки">
       <div class="flush">
         <Group>Сервисы</Group>
-        <Section icon="account" title="Аккаунт LingQ"
+        <Section icon="account" title="Источник уроков"
           summary={(prefs.backend.value === 'server'
             ? `Свой сервер · ${prefs.srvToken.value.trim() ? 'токен задан' : 'токен не задан'}`
             : (prefs.apiKey.value.trim() ? 'Ключ задан' : 'Ключ не задан')) + ` · язык ${prefs.lang.value}`}
           onClick={() => go({ k: 'settingsLingq' })} />
         <Section icon="edit" title="Перевод и ИИ"
-          summary={(gem ? `Gemini · ${prefs.geminiModel.value}` : prefs.translator.value === 'openai' ? `ИИ · ${prefs.aiModel.value}` : 'LingQ') + ` → ${trLang()}`}
+          summary={(gem ? `Gemini · ${prefs.geminiModel.value}` : prefs.translator.value === 'openai' ? `ИИ · ${prefs.aiModel.value}` : prefs.backend.value === 'server' ? 'Словарь сервера' : 'LingQ') + ` → ${trLang()}`}
           onClick={() => go({ k: 'settingsTranslation' })} />
         <Section icon="mic" title="Распознавание речи"
           summary={`${sttProvider(prefs.sttProvider.value).name} · ${sttKey(sttProvider(prefs.sttProvider.value).id) ? 'ключ задан' : 'ключ не задан'}`}
@@ -83,8 +83,10 @@ export function SettingsRoot() {
           onClick={() => go({ k: 'feedback' })} />
       </div>
       <Hint>
-        Ключи и настройки хранятся только на этом устройстве (в браузере). Ключ LingQ уходит только в LingQ
-        (через прокси этого сайта), ключ Gemini — только в Google, ключ другого ИИ — только в его сервис.
+        Ключи и настройки хранятся только на этом устройстве (в браузере).
+        {prefs.backend.value === 'server'
+          ? ' Токен сервера уходит только на сервер приложения, ключ Gemini — только в Google, ключ другого ИИ — только в его сервис.'
+          : ' Ключ LingQ уходит только в LingQ (через прокси этого сайта), ключ Gemini — только в Google, ключ другого ИИ — только в его сервис.'}
       </Hint>
     </Page>
   )
@@ -124,7 +126,7 @@ export function SettingsLingq() {
     }
   }
   return (
-    <Page title="Аккаунт LingQ">
+    <Page title="Источник уроков">
       <h3 class="section-title">Источник уроков</h3>
       <div class="chips">
         <Chip label="LingQ" selected={!server} onClick={() => setSource('lingq')} />
@@ -133,17 +135,22 @@ export function SettingsLingq() {
       <SecretField label="Токен сервера" value={prefs.srvToken.value} onInput={(v) => { prefs.srvToken.value = v.trim() }} />
       <button class="btn text" type="button" disabled={checking} onClick={() => void check()}>{checking ? 'Проверяю…' : 'Проверить'}</button>
       <Hint>
-        «Свой сервер» берёт уроки и курсы с сервера приложения (тот же путь API, что у LingQ, под /srv). LingQ-ключ при этом
-        не используется. Перевод предложений без серверного переводчика делает ИИ (если включён).
+        {server
+          ? 'Уроки, курсы и словарь берутся с сервера приложения. Перевод предложений делает ИИ (если включён).'
+          : 'Уроки и курсы берутся из LingQ. Перевод предложений без серверного переводчика делает ИИ (если включён).'}
       </Hint>
-      <hr />
-      <SecretField label="API-ключ LingQ" value={prefs.apiKey.value} onInput={(v) => { prefs.apiKey.value = v.trim() }} />
-      <a class="btn text link" href="https://www.lingq.com/accounts/apikey/" target="_blank" rel="noopener">Где взять ключ</a>
+      {!server && (
+        <>
+          <hr />
+          <SecretField label="API-ключ LingQ" value={prefs.apiKey.value} onInput={(v) => { prefs.apiKey.value = v.trim() }} />
+          <a class="btn text link" href="https://www.lingq.com/accounts/apikey/" target="_blank" rel="noopener">Где взять ключ</a>
+        </>
+      )}
       <TextField
         label="Изучаемый язык" value={prefs.lang.value} onInput={(v) => { prefs.lang.value = v.trim() }}
         trailing={<button class="btn text" type="button" onClick={() => void pick()}>Выбрать</button>}
       />
-      <Hint>Код языка LingQ, например de. Курсы в библиотеке показываются для этого языка.</Hint>
+      <Hint>Код языка, например de. Курсы в библиотеке показываются для этого языка.</Hint>
       {picking && (
         <Dialog title="Изучаемый язык" onClose={() => setPicking(false)}
           actions={<button class="btn text" onClick={() => setPicking(false)}>Закрыть</button>}>
@@ -186,7 +193,9 @@ export function SettingsTranslation() {
   const sig = picking === 'fast' ? light : main
   const choose = (m: string) => { sig.value = m; setPicking(null) }
   const options: [string, string, string][] = [
-    ['lingq', 'LingQ', 'Варианты пользователей LingQ, машинный перевод предложений'],
+    prefs.backend.value === 'server'
+      ? ['lingq', 'Словарь сервера', 'Варианты из словаря сервера, перевод предложений ИИ']
+      : ['lingq', 'LingQ', 'Варианты пользователей LingQ, машинный перевод предложений'],
     ['gemini', 'Gemini', 'Перевод слова по смыслу предложения, чат. Нужен ключ Google'],
     ['openai', 'Другой ИИ', 'DeepSeek, Qwen, OpenRouter, Groq, Mistral — любой сервис с API как у OpenAI'],
   ]
@@ -274,8 +283,8 @@ export function SettingsSpeech() {
   return (
     <Page title="Распознавание речи">
       <Hint>
-        Аудио без текста (подкаст, запись) превращается в урок: текст распознаётся, аудио загружается в LingQ вместе с
-        ним, у каждого предложения своё время. Загрузка → Аудио.
+        Аудио без текста (подкаст, запись) превращается в урок: текст распознаётся, аудио загружается вместе с
+        уроком, у каждого предложения своё время. Загрузка → Аудио.
       </Hint>
       <h3 class="section-title">Сервис</h3>
       {STT_PROVIDERS.map((p) => (
@@ -692,7 +701,7 @@ function KeysPassword() {
     <>
       <h3 class="section-title">Ключи</h3>
       <Hint>
-        Ключи LingQ, Gemini и другого ИИ (DeepSeek и т. п.) переходят на другое устройство зашифрованными этим паролем.
+        Ключи (LingQ, токен сервера, Gemini, другой ИИ, например DeepSeek) переходят на другое устройство зашифрованными этим паролем.
         Задайте одинаковый пароль на телефоне и на iPad. Пароль хранится только на устройстве; без него ключи на GitHub
         не прочитать. Забыли пароль — задайте новый, ключи зашифруются заново. GitHub-токен не передаётся: его нужно
         ввести на каждом устройстве.

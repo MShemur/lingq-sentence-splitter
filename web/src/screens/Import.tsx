@@ -78,7 +78,7 @@ export function ImportScreen({ s }: { s: ImportSession }) {
   const fixedCount = s.fixes.value.reduce((a, f) => a + f.changes.length, 0)
   return (
     <div class="screen">
-      <TopBar nav={<IconButton icon="back" label="Назад" onClick={back} />} title="Загрузка в LingQ" />
+      <TopBar nav={<IconButton icon="back" label="Назад" onClick={back} />} title="Загрузка урока" />
       <div class="screen-body scroll">
         <div class="content page import">
           {/* 1. where the text comes from */}
@@ -106,7 +106,7 @@ export function ImportScreen({ s }: { s: ImportSession }) {
             <p class="hint">
               Текст из буфера или файл: TXT, MD, EPUB, PDF с текстом. Аудио: выберите кусок (например 10 минут), он
               распознаётся сервисом из настроек и загружается в урок вместе с текстом. Потом очистите текст от мусора и
-              загрузите в LingQ. PDF-книга: в уроке видны сами страницы PDF, слова на них нажимаются как в тексте
+              загрузите как урок. PDF-книга: в уроке видны сами страницы PDF, слова на них нажимаются как в тексте
               (PDF хранится в этом браузере).
             </p>
           )}
@@ -197,7 +197,7 @@ export function ImportScreen({ s }: { s: ImportSession }) {
             <>
               <hr />
               <label class="field">
-                <span>Курс в LingQ (язык: {s.lang})</span>
+                <span>Курс (язык: {s.lang})</span>
                 <select value={courseValue} disabled={running} onChange={(e) => {
                   const v = (e.target as HTMLSelectElement).value
                   if (v === 'new') {

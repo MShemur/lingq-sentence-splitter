@@ -54,7 +54,7 @@ function CourseEditDialog({ s, c, onClose }: { s: LessonsScreen; c: Course; onCl
       if (title.trim() && title.trim() !== s.title.value) await api.renameCourse(s.lang, c.id, title.trim())
       if (file) await api.setCourseImage(s.lang, c.id, file)
       courseChanged({ ...c, title: title.trim() || c.title })
-      log('lingq', `Курс ${c.id} изменён${file ? ' (обложка)' : ''}`)
+      log('api', `Курс ${c.id} изменён${file ? ' (обложка)' : ''}`)
       if (file) void loadCourses(true)
       say('Курс сохранён')
       onClose()
@@ -95,7 +95,7 @@ function CourseDeleteDialog({ s, c, onClose }: { s: LessonsScreen; c: Course; on
     setBusy(true); setErr(null)
     try {
       await api.deleteCourse(s.lang, c.id)
-      log('lingq', `Курс ${c.id} удалён`)
+      log('api', `Курс ${c.id} удалён`)
       forgetCourse(s.lang, c.id)
       onClose(); back()
       say(`Курс «${s.title.value}» удалён`)
@@ -109,10 +109,10 @@ function CourseDeleteDialog({ s, c, onClose }: { s: LessonsScreen; c: Course; on
       <button class="btn text danger" disabled={busy} onClick={() => void del()}>{busy ? <Spinner size={18} /> : 'Удалить'}</button>
     </>}>
       <p>
-        Курс «{s.title.value}»{n != null ? ` и ${n} ${plural(n, 'урок', 'урока', 'уроков')}` : ' и все его уроки'} будут удалены
-        на LingQ. Отменить это нельзя.
+        Курс «{s.title.value}»{n != null ? ` и ${n} ${plural(n, 'урок', 'урока', 'уроков')}` : ' и все его уроки'} будут удалены.
+        Отменить это нельзя.
       </p>
-      <p class="hint">Если курс просто мешает, уберите его в архив: он исчезнет из библиотеки, но останется на LingQ.</p>
+      <p class="hint">Если курс просто мешает, уберите его в архив: он исчезнет из библиотеки, но сам курс не удаляется.</p>
       {err && <p class="error-text">{err}</p>}
     </Dialog>
   )
@@ -126,7 +126,7 @@ export function LessonDeleteDialog({ l, id, title, onClose }: { l: string; id: n
     setBusy(true); setErr(null)
     try {
       await api.deleteLesson(l, id)
-      log('lingq', `Урок ${id} удалён`)
+      log('api', `Урок ${id} удалён`)
       forgetLesson(l, id)
       onClose(); back()
       say(`Урок «${title}» удалён`)
@@ -139,7 +139,7 @@ export function LessonDeleteDialog({ l, id, title, onClose }: { l: string; id: n
       <button class="btn text" disabled={busy} onClick={onClose}>Отмена</button>
       <button class="btn text danger" disabled={busy} onClick={() => void del()}>{busy ? <Spinner size={18} /> : 'Удалить'}</button>
     </>}>
-      <p>Урок «{title}» будет удалён на LingQ вместе с аудио и переводами. Отменить это нельзя.</p>
+      <p>Урок «{title}» будет удалён вместе с аудио и переводами. Отменить это нельзя.</p>
       {err && <p class="error-text">{err}</p>}
     </Dialog>
   )
@@ -156,7 +156,7 @@ export function ArchiveScreen() {
         <div class="content library">
           {!list.length ? <p class="empty">Архив пуст. Курс убирается сюда через ⋮ на странице курса.</p> : (
             <>
-              <p class="hint pad">Эти курсы не видны в библиотеке и в плеере, на LingQ они остались.</p>
+              <p class="hint pad">Эти курсы не видны в библиотеке и в плеере, сами курсы не удаляются.</p>
               <div class="tile-grid">
                 {list.map((c) => (
                   <div class="tile" key={c.id}>

@@ -81,13 +81,13 @@ export function CheckBlock({ lang }: { lang: string }) {
   const [busy, setBusy] = useState(false)
   return (
     <div class="check-block">
-      <h3 class="section-title">Уже на LingQ</h3>
+      <h3 class="section-title">Уже в уроках</h3>
       <p class="hint">Исправить разбивку на предложения в уже загруженных уроках (сокращения, «19. Jahrhundert»). Перед записью сохраняется копия.</p>
       <button class="btn tonal wide" onClick={() => setPick(true)}><Icon name="check" size={18} />Выбрать курс или урок</button>
       <div class="link-row">
         <label class="field">
           <span>Ссылка на урок или курс</span>
-          <input value={link} placeholder="https://www.lingq.com/…" onInput={(e) => setLink((e.target as HTMLInputElement).value)} />
+          <input value={link} placeholder="Ссылка на урок или курс" onInput={(e) => setLink((e.target as HTMLInputElement).value)} />
         </label>
         <button class="btn outlined" disabled={!link.trim() || busy} onClick={() => {
           setBusy(true)

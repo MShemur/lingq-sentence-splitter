@@ -159,7 +159,7 @@ async function extendLesson(l: string, id: number, rest: string) {
     })
   }
   await api.saveParagraphs(l, id, paras)
-  log('import', `Урок ${id}: дописан до ${idx} предложений (длиннее одного импорта LingQ)`)
+  log('import', `Урок ${id}: дописан до ${idx} предложений (длиннее одного импорта)`)
 }
 
 export class ImportSession {
@@ -486,7 +486,7 @@ export class ImportSession {
   /** Sets the time of every sentence of a fresh lesson from the recognised words; returns a note for the log. */
   private async setTimes(l: string, id: number, words: TWord[]): Promise<string> {
     const state = await api.audioState(l, id)
-    if (state === 'none') return 'LingQ не принял аудио'
+    if (state === 'none') return 'Аудио не принято'
     const paras = await api.editor(l, id)
     const sents: any[] = paras.flatMap((p: any) => p.sentences ?? [])
     if (!sents.length || !words.length) return 'аудио есть'
@@ -666,7 +666,7 @@ export class ImportSession {
         // the split is always fixed and, with an AI, the level always set (no switches: the user wants both)
         const wantLevel = useGemini()
         if (!this.autoFix.value && !wantLevel && !audio) { this.line(base + i, `✅ ${title}`); step(); continue }
-        this.line(base + i, `⏳ LingQ обрабатывает · ${title}`)
+        this.line(base + i, `⏳ Урок обрабатывается · ${title}`)
         fixing.push((async () => {
           await acquire()
           try {
@@ -709,8 +709,8 @@ export class ImportSession {
         await sleep(1500)
         const got = (await api.lessonLevel(l, id)).toLowerCase()
         if (!got || got === api.LINGQ_LEVELS[n - 1].toLowerCase()) break
-        log('import', `Урок ${id}: уровень ${api.CEFR[n - 1]} не сохранился (LingQ: ${got}), попытка ${attempt + 1}`)
-        if (attempt >= 1) return ` · уровень ${api.CEFR[n - 1]} не сохранился на LingQ`
+        log('import', `Урок ${id}: уровень ${api.CEFR[n - 1]} не сохранился (в уроке: ${got}), попытка ${attempt + 1}`)
+        if (attempt >= 1) return ` · уровень ${api.CEFR[n - 1]} не сохранился в уроке`
         await sleep(4000)
       }
       log('import', `Урок ${id}: уровень ${api.levelName(n)}`)

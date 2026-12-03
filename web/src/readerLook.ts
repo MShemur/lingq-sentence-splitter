@@ -63,7 +63,7 @@ export interface Highlight { key: string; name: string; bgLight: string; textLig
 
 export const HIGHLIGHTS: Highlight[] = [
   { key: 'green', name: 'Зелёный', bgLight: 'rgba(67,160,71,0.2)', textLight: '#2E7D32', bgDark: 'rgba(67,160,71,0.33)', textDark: '#81C784' },
-  { key: 'yellow', name: 'Жёлтый (LingQ)', bgLight: 'rgba(255,213,79,0.6)', textLight: '#8D6200', bgDark: 'rgba(255,193,7,0.4)', textDark: '#FFD54F' },
+  { key: 'yellow', name: 'Жёлтый', bgLight: 'rgba(255,213,79,0.6)', textLight: '#8D6200', bgDark: 'rgba(255,193,7,0.4)', textDark: '#FFD54F' },
   { key: 'blue', name: 'Голубой', bgLight: 'rgba(66,165,245,0.3)', textLight: '#1565C0', bgDark: 'rgba(66,165,245,0.4)', textDark: '#90CAF9' },
   { key: 'pink', name: 'Розовый', bgLight: 'rgba(240,98,146,0.3)', textLight: '#C2185B', bgDark: 'rgba(240,98,146,0.4)', textDark: '#F48FB1' },
   { key: 'purple', name: 'Сиреневый', bgLight: 'rgba(171,71,188,0.3)', textLight: '#7B1FA2', bgDark: 'rgba(171,71,188,0.4)', textDark: '#CE93D8' },

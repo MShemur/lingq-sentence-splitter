@@ -742,10 +742,27 @@ class AppState(val ctx: Context) {
         say("Открываю выпуск из Snipd…")
         scope.launch {
             try {
-                Pod.play(this@AppState, SnipdLink.resolve(this@AppState, url))
+                // the Snipd page sometimes fails once (network, slow answer): try again before giving up.
+                // A Snipd link always plays; it is never opened as an article (import is in the player).
+                var last: Exception? = null
+                for (attempt in 0 until 3) {
+                    try {
+                        Pod.play(this@AppState, SnipdLink.resolve(this@AppState, url))
+                        return@launch
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        last = e
+                        AppLog.error("snipd", "Ссылка Snipd, попытка ${attempt + 1}", e)
+                        if (attempt < 2) kotlinx.coroutines.delay(1500L * (attempt + 1))
+                    }
+                }
+                sayLong("Не удалось открыть выпуск Snipd: ${last?.message ?: "ошибка"}. Попробуйте ещё раз.")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 AppLog.error("snipd", "Ссылка Snipd", e)
-                openImportArticle(url)
+                sayLong("Не удалось открыть выпуск Snipd: ${e.message ?: "ошибка"}")
             }
         }
     }
@@ -888,7 +905,7 @@ class CheckSession(private val app: AppState, val lang: String, private val less
                 }
                 done = true
                 status = ""
-                app.say("Записано в LingQ ✅")
+                app.say("Записано в урок ✅")
             } catch (e: Throwable) {
                 error = e.message ?: e.toString()
             }
@@ -1170,7 +1187,7 @@ class ImportSession(private val app: AppState) {
     /** Sets the time of every sentence of a fresh lesson from the recognised words; returns a note for the log. */
     private fun setTimes(lang: String, id: Int, words: List<TWord>): String {
         val state = app.api.audioState(lang, id)
-        if (state == "none") return "LingQ не принял аудио"
+        if (state == "none") return "Аудио не принято"
         val paras = app.api.editor(lang, id)
         val sents = mutableListOf<org.json.JSONObject>()
         for (i in 0 until paras.length()) {
@@ -1201,6 +1218,9 @@ class ImportSession(private val app: AppState) {
         if (marked != null) pasteTitle = marked.title
         // a web address (not LingQ's own): the article is downloaded instead of pasting the link
         val url = if (marked == null) Article.bareUrl(text)?.takeUnless { it.contains("lingq.com") } else null
+        // a Snipd episode link plays the episode (like sharing it), it is not loaded as an article
+        val snipd = if (marked == null) SnipdLink.find(text) else null
+        if (snipd != null) { app.openSnipd(snipd); return }
         if (url != null) { loadArticle(url); return }
         startLoad(""); loading = false
         setSingle(pasteTitle, marked?.text ?: text)
@@ -1501,7 +1521,7 @@ class ImportSession(private val app: AppState) {
                             line(i, "✅"); done++; progress = done.toFloat() / jobs.size
                             continue
                         }
-                        line(i, "⏳ LingQ обрабатывает ·")
+                        line(i, "⏳ обрабатывается ·")
                         launch {
                             val msg = try {
                                 limit.withPermit {
@@ -1579,7 +1599,7 @@ class ImportSession(private val app: AppState) {
             paras.put(p)
         }
         app.api.saveParagraphs(lang, id, paras)
-        AppLog.add("import", "Урок $id: дописан до $idx предложений (длиннее одного импорта LingQ)")
+        AppLog.add("import", "Урок $id: дописан до $idx предложений (длиннее одного импорта)")
         return idx
     }
 
@@ -1589,6 +1609,8 @@ class ImportSession(private val app: AppState) {
         app.api.waitProcessed(lang, id)
         app.api.setLevel(lang, id, lvl)
         // LingQ did not always keep the level right after the import: read it back, set it once more if missing
+        // (LingQ only: our own server keeps the level as it is saved)
+        if (app.api.isServer) return "уровень ${CEFR[lvl - 1]}"
         val want = LINGQ_LEVELS[lvl - 1]
         var kept = runCatching { app.api.lessonLevel(lang, id) }.getOrDefault("")
         if (!kept.equals(want, ignoreCase = true)) {
@@ -1597,8 +1619,8 @@ class ImportSession(private val app: AppState) {
             app.api.setLevel(lang, id, lvl)
             kept = runCatching { app.api.lessonLevel(lang, id) }.getOrDefault("")
         }
-        AppLog.add("import", "Урок $id: уровень ${levelName(lvl)}, на LingQ «$kept»")
-        if (!kept.equals(want, ignoreCase = true)) return "уровень ${CEFR[lvl - 1]} не сохранился на LingQ"
+        AppLog.add("import", "Урок $id: уровень ${levelName(lvl)}, в источнике «$kept»")
+        if (!kept.equals(want, ignoreCase = true)) return "уровень ${CEFR[lvl - 1]} не сохранился в уроке"
         return "уровень ${CEFR[lvl - 1]}"
     }
 

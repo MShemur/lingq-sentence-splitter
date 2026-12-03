@@ -145,7 +145,7 @@ function PlayerLesson({ s }: { s: ReaderSession }) {
             <PodRunCard s={s} />
           </div>
           : !paras ? <div class="player-skeleton"><div class="skeleton line" /><div class="skeleton line wide" /><div class="skeleton line" /></div>
-          : !url ? <p class="empty">У этого урока нет аудио на LingQ.</p>
+          : !url ? <p class="empty">У этого урока нет аудио.</p>
           : <>
             {s.pod && <PodStatus pod={s.pod} />}
             {expanded ? <FullText s={s} /> : <TextWindow s={s} onOpen={() => setExpanded(true)} />}

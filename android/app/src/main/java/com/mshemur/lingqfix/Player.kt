@@ -163,7 +163,7 @@ fun PlayerScreen(state: AppState) {
                 }
                 paras == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 s.audioUrl == null -> Text(
-                    "У этого урока нет аудио на LingQ.", Modifier.align(Alignment.Center).padding(24.dp),
+                    "У этого урока нет аудио.", Modifier.align(Alignment.Center).padding(24.dp),
                     textAlign = TextAlign.Center,
                 )
                 else -> androidx.compose.animation.AnimatedContent(

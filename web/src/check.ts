@@ -189,7 +189,7 @@ export class CheckSession {
       }
       this.done.value = true
       this.status.value = ''
-      say('Записано в LingQ ✅')
+      say('Записано в урок ✅')
     } catch (e) {
       logError('check', 'Запись исправленной разбивки', e)
       this.error.value = errorText(e)

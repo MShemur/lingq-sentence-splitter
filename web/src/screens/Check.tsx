@@ -73,7 +73,7 @@ export function CheckScreen({ s }: { s: CheckSession }) {
         </div>
       </div>
       {confirm && (
-        <Dialog title="Записать в LingQ?" onClose={() => setConfirm(false)} actions={
+        <Dialog title="Записать в урок?" onClose={() => setConfirm(false)} actions={
           <>
             <button class="btn text" onClick={() => setConfirm(false)}>Отмена</button>
             <button class="btn text" onClick={() => { setConfirm(false); void s.apply() }}>Записать</button>

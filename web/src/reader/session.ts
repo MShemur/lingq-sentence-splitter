@@ -739,13 +739,13 @@ export class ReaderSession {
         await api.saveParagraphs(this.lang, this.lesson.id, out)
       } catch (e) {
         // LingQ refused to overwrite: a new lesson "… (исправлено)" in the same course, the old one stays
-        logError('reader', `Урок ${this.lesson.id}: LingQ не сохранил обработанный текст, делаю новый урок`, e)
+        logError('reader', `Урок ${this.lesson.id}: обработанный текст не сохранился, делаю новый урок`, e)
         if (!courseId) throw e
         const title = this.title.value || this.lesson.title
         const text = out.map((p) => p.sentences.map((x: any) => x.text).join(' ')).join('\n\n')
         const copy = await api.importLesson(this.lang, courseId, `${title} (исправлено)`, text)
         log('reader', `Урок ${this.lesson.id}: обработанный текст — новый урок ${copy}`)
-        sayLong(`LingQ не дал перезаписать урок — сделан новый урок «${title} (исправлено)» в том же курсе`)
+        sayLong(`Урок не удалось перезаписать — сделан новый урок «${title} (исправлено)» в том же курсе`)
         return
       }
       log('reader', `Урок ${this.lesson.id}: ИИ обработал текст, было ${count} предложений, стало ${idx}`)
@@ -1081,7 +1081,7 @@ export class ReaderSession {
   private async writeSentence(s: Sent, newText: string, newTr: string) {
     const paras = await api.editor(this.lang, this.lesson.id)
     const js = findSentence(paras, s)
-    if (!js) throw new Error('Предложение не найдено в уроке на LingQ — обновите урок')
+    if (!js) throw new Error('Предложение не найдено в уроке — обновите урок')
     await saveBackup(this.lang, this.lesson.id, this.title.value, paras)
     // LingQ's own cleanText drops the bold markers (** __) and keeps the italic ones
     if (newText !== s.text) { js.text = newText; js.cleanText = newText.replace(/\*\*|__/g, '') }

@@ -34,7 +34,7 @@ class LingqApi(private val key: String, private val base: String = LINGQ_BASE, v
     fun call(method: String, url: String, body: String? = null): String = send(method, url, body?.toRequestBody(JSON_TYPE))
 
     private fun send(method: String, url: String, body: okhttp3.RequestBody?): String {
-        if (key.isBlank()) throw ApiException(if (isServer) "Не задан токен сервера (⚙ Настройки → LingQ)" else "Не задан API-ключ LingQ (⚙ Настройки)")
+        if (key.isBlank()) throw ApiException(if (isServer) "Не задан токен сервера (⚙ Настройки → Источник уроков)" else "Не задан API-ключ LingQ (⚙ Настройки)")
         var attempt = 0
         val t0 = System.currentTimeMillis()
         while (true) {
@@ -48,11 +48,11 @@ class LingqApi(private val key: String, private val base: String = LINGQ_BASE, v
             val (code, text, retryAfter) = try {
                 http.newCall(req).execute().use { r -> Triple(r.code, r.body?.string().orEmpty(), r.header("Retry-After")) }
             } catch (e: java.io.IOException) {
-                AppLog.error("lingq", "$method ${AppLog.short(url)}", e)
+                AppLog.error("api", "$method ${AppLog.short(url)}", e)
                 if (method == "GET" && attempt < 4) { attempt++; Thread.sleep(2000L * attempt); continue }
                 throw e
             }
-            AppLog.add("lingq", "$method ${AppLog.short(url)} → $code (${System.currentTimeMillis() - t0} мс)")
+            AppLog.add("api", "$method ${AppLog.short(url)} → $code (${System.currentTimeMillis() - t0} мс)")
             // 501 = not implemented (our server has no translator): answer at once, no retries
             if ((code == 429 || (code >= 500 && code != 501)) && attempt < 4) {
                 attempt++
@@ -127,13 +127,14 @@ class LingqApi(private val key: String, private val base: String = LINGQ_BASE, v
      * "locked") and then re-splits the sentences, overwriting anything saved before. Wait until done.
      */
     fun waitProcessed(lang: String, id: Int, timeoutMs: Long = 180_000) {
+        if (isServer) return      // our own server does not re-split: nothing to wait for
         val end = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < end) {
             val status = try { obj("$base/v3/$lang/lessons/$id/").optString("status") } catch (e: ApiException) { "locked" }
             if (status != "I" && status != "locked") return
             Thread.sleep(3000)
         }
-        throw ApiException("LingQ слишком долго обрабатывает урок $id — проверьте его позже через «Исправить курс»")
+        throw ApiException("Урок $id слишком долго обрабатывается — проверьте его позже через «Исправить курс»")
     }
 
     /** Popular user meanings of a word (most popular first), as in LingQ's word pop-up. */
@@ -232,7 +233,7 @@ class LingqApi(private val key: String, private val base: String = LINGQ_BASE, v
             val d = JSONObject(send("POST", "$base/v3/$lang/collections/", form))
             return Course(d.getInt("id"), d.optString("title", title), d.optString("imageUrl"))
         } catch (e: ApiException) {
-            AppLog.error("lingq", "Курс с обложкой не создан, пробую без неё", e)
+            AppLog.error("api", "Курс с обложкой не создан, пробую без неё", e)
         }
         val body = JSONObject().put("title", title.take(250)).put("description", "").put("level", 1)
         val d = JSONObject(call("POST", "$base/v3/$lang/collections/", body.toString()))

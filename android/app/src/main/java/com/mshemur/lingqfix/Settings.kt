@@ -100,12 +100,12 @@ fun SettingsRoot(state: AppState) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         ListGroup("Сервисы")
         SectionItem(
-            Icons.Filled.AccountCircle, "Аккаунт LingQ",
+            Icons.Filled.AccountCircle, "Источник уроков",
             (if (state.backend == "server") "Свой сервер" else if (state.apiKey.isBlank()) "Ключ не задан" else "Ключ задан") + " · язык ${state.lang}",
         ) { state.go(Screen.SettingsLingq) }
         SectionItem(
             Icons.Filled.Create, "Перевод и ИИ",
-            when (p.translator) { "gemini" -> "Gemini · ${p.geminiModel}"; "openai" -> "ИИ · ${p.aiModel}"; else -> "LingQ" } + " → ${state.trLang}",
+            when (p.translator) { "gemini" -> "Gemini · ${p.geminiModel}"; "openai" -> "ИИ · ${p.aiModel}"; else -> if (state.backend == "server") "Словарь сервера" else "LingQ" } + " → ${state.trLang}",
         ) { state.go(Screen.SettingsTranslation) }
         SectionItem(
             AppIcons.Mic, "Распознавание речи",
@@ -382,10 +382,12 @@ fun SettingsLingq(state: AppState) {
                 }
             }) { Text("Проверить") }
             srvNote?.let { Hint(it) }
-            Hint("Свой сервер отдаёт уроки и словарь по тем же путям, что LingQ. Ключ LingQ тогда не нужен для уроков.")
+            Hint("Уроки, курсы и словарь берутся с сервера приложения.")
+        } else {
+            // LingQ mode only: the LingQ key and where to get it
+            SecretField(key, "API-ключ LingQ", "LangUp: ключ LingQ") { key = it; state.applyPrefs { apiKey = it } }
+            TextButton(onClick = { uri.openUri("https://www.lingq.com/accounts/apikey/") }) { Text("Где взять ключ") }
         }
-        SecretField(key, "API-ключ LingQ", "LangUp: ключ LingQ") { key = it; state.applyPrefs { apiKey = it } }
-        TextButton(onClick = { uri.openUri("https://www.lingq.com/accounts/apikey/") }) { Text("Где взять ключ") }
         Box {
             OutlinedTextField(
                 lang, { lang = it.trim(); state.applyPrefs { this.lang = it } }, Modifier.fillMaxWidth(),
@@ -412,7 +414,7 @@ fun SettingsLingq(state: AppState) {
                 }
             }
         }
-        Hint("Код языка LingQ, например de. Курсы в библиотеке показываются для этого языка.")
+        Hint("Код языка, например de. Курсы в библиотеке показываются для этого языка.")
     }
 }
 
@@ -438,7 +440,10 @@ fun SettingsTranslation(state: AppState) {
         )
         Text("Переводчик", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         listOf(
-            "lingq" to ("LingQ" to "Варианты пользователей LingQ, машинный перевод предложений"),
+            "lingq" to (
+                (if (state.backend == "server") "Словарь сервера" else "LingQ") to
+                    (if (state.backend == "server") "Варианты из словаря сервера, перевод предложений ИИ" else "Варианты пользователей LingQ, машинный перевод предложений")
+            ),
             "gemini" to ("Gemini" to "Перевод слова по смыслу предложения, чат, чистка текста. Нужен ключ Google"),
             "openai" to ("Другой ИИ" to "DeepSeek, Qwen, OpenRouter, Groq, Mistral — любой сервис с API как у OpenAI"),
         ).forEach { (id, t) ->
