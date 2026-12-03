@@ -2790,97 +2790,132 @@ private fun PagedText(s: ReaderSession, paras: List<List<Sent>>) {
     val textStyle = MaterialTheme.typography.bodyLarge
     val widths = remember(s.font, density, s.lineSpacing) { HashMap<String, Int>() }
     val lock = remember { Mutex() }
+    val tablet = isTablet(LocalContext.current)
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         val padH = with(density) { sidePad(s).roundToPx() }
         val padV = with(density) { 12.dp.roundToPx() }
         val book = s.book
+        // book mode on a tablet in landscape: two pages side by side (a spread), like the web reader
+        val perPage = if (book && tablet && maxWidth > maxHeight && maxWidth >= 900.dp) 2 else 1
         val gap = with(density) { s.paraGap.roundToPx() }
         val spacing = s.lineSpacing
         val indentEm = s.paraIndent
         // the text column (not in book mode) is limited and centred; pages are measured at the same width
         val colW = if (book) constraints.maxWidth else minOf(constraints.maxWidth, with(density) { TEXT_COLUMN_MAX.roundToPx() })
-        val w = (colW - 2 * padH).coerceAtLeast(1)
+        val spreadGap = with(density) { SPREAD_GAP.roundToPx() }
+        val w = if (perPage == 2) ((colW - spreadGap) / 2 - 2 * padH).coerceAtLeast(1) else (colW - 2 * padH).coerceAtLeast(1)
         val h = if (constraints.hasBoundedHeight) ((constraints.maxHeight - 2 * padV) * 0.99f).toInt() else Int.MAX_VALUE
         val font = s.font
-        // the old pages stay on screen until the new ones are ready
-        val pages by produceState<Pair<List<List<Block>>, Map<Long, Int>>?>(null, paras, font, w, h, gap, density, book, spacing, indentEm) {
+        // the old pages stay on screen until the new ones are ready; the pages carry the spread size they were made for
+        val pages by produceState<Triple<List<List<Block>>, Map<Long, Int>, Int>?>(null, paras, font, w, h, gap, density, book, spacing, indentEm, perPage) {
             value = withContext(Dispatchers.Default) {
                 lock.withLock {
                     val m = TextMetrics(measurer, density, font, w, textStyle, widths, book, spacing, indentEm, s.lang)
-                    paginate(paras, m, h, gap, cut = book) to HashMap(m.splits)
+                    Triple(paginate(paras, m, h, gap, cut = book), HashMap(m.splits), perPage)
                 }
             }
         }
         val column = if (book) Modifier.fillMaxSize() else Modifier.widthIn(max = TEXT_COLUMN_MAX).fillMaxSize()
-        pages?.let { (p, sp) -> androidx.compose.runtime.CompositionLocalProvider(LocalSplits provides sp) { TextPager(s, p, column) } }
+        pages?.let { (p, sp, pp) -> androidx.compose.runtime.CompositionLocalProvider(LocalSplits provides sp) { TextPager(s, p, column, pp) } }
     }
 }
 
 @Composable
-private fun TextPager(s: ReaderSession, pages: List<List<Block>>, column: Modifier) {
-    val pager = rememberPagerState { pages.size }
+private fun TextPager(s: ReaderSession, pages: List<List<Block>>, column: Modifier, perPage: Int) {
+    // pager items are spreads: [perPage] pages each (1 = one page, 2 = two pages side by side on a tablet)
+    val pager = rememberPagerState { (pages.size + perPage - 1) / perPage }
     val latest by rememberUpdatedState(pages)
-    val sig = pages.map { p -> p.first().sents.first().id }   // changes only when the split changes
+    val per by rememberUpdatedState(perPage)
+    val sig = pages.map { p -> p.first().sents.first().id } to perPage   // changes only when the split or the spread changes
     fun pageOf(id: Int) = latest.indexOfFirst { p -> p.any { b -> b.sents.any { it.id == id } } }
+    // spread (pager index) holding a sentence: its page / pages per spread
+    fun spreadOf(id: Int): Int = pageOf(id).let { if (it >= 0) it / per else -1 }
+    // pages of a spread (pager index); the last spread may have one page only
+    fun spread(i: Int): List<List<Block>> {
+        if (i < 0) return emptyList()
+        val a = (i * per).coerceAtMost(latest.size)
+        return latest.subList(a, (a + per).coerceAtMost(latest.size))
+    }
 
-    // pages these settle events belong to: until the rebuilt pages are put on the anchor's page, a settle
-    // (page index clamped by the new page count) is not a page turn and must not move the anchor
+    // pages these settle events belong to: until the rebuilt pages are put on the anchor's spread, a settle
+    // (spread index clamped by the new count) is not a page turn and must not move the anchor
     val placed = remember { arrayOfNulls<Any>(1) }
-    // same text stays on screen when pages are rebuilt
+    // same text stays on screen when pages are rebuilt (the anchor is a sentence, not a pager index)
     LaunchedEffect(sig) {
-        val i = s.anchor?.let { pageOf(it) } ?: -1
+        val i = s.anchor?.let { spreadOf(it) } ?: -1
         if (i >= 0 && i != pager.currentPage) pager.scrollToPage(i)
         placed[0] = latest
     }
     LaunchedEffect(pager) {
         snapshotFlow { pager.settledPage }.collect { i ->
             if (placed[0] !== latest) return@collect
-            latest.getOrNull(i)?.let { p ->
-                // the anchor (sentence reached) stays while it is on this page, else it becomes the page's first one
-                if (s.anchor == null || p.none { b -> b.sents.any { it.id == s.anchor } }) s.anchor = p.first().sents.first().id
-                if (s.jump == null) s.reached(p.first().sents.first().id, p.last().sents.last().id)
-            }
+            val ps = spread(i)
+            if (ps.isEmpty()) return@collect
+            val blocks = ps.flatten()
+            // the anchor (sentence reached) stays while it is on this spread, else it becomes the spread's first one
+            if (s.anchor == null || blocks.none { b -> b.sents.any { it.id == s.anchor } }) s.anchor = blocks.first().sents.first().id
+            if (s.jump == null) s.reached(blocks.first().sents.first().id, blocks.last().sents.last().id)
         }
     }
-    // page slider in the top bar
+    // page slider in the top bar (its value and range are pages)
     LaunchedEffect(s.goPage) {
         val i = s.goPage ?: return@LaunchedEffect
-        if (i in latest.indices && i != pager.currentPage) pager.scrollToPage(i)
+        if (i in latest.indices && i / per != pager.currentPage) pager.scrollToPage(i / per)
         s.goPage = null
     }
     LaunchedEffect(pager.currentPage, sig) {
-        val p = latest.getOrNull(pager.currentPage) ?: return@LaunchedEffect
-        s.visibleSents = p.flatMap { b -> b.sents.map { it.id } }.toSet()
-        s.textProgress = (pager.currentPage + 1f) / latest.size
-        s.pageLabel = "${pager.currentPage + 1} / ${latest.size}"
+        val ps = spread(pager.currentPage)
+        if (ps.isEmpty()) return@LaunchedEffect
+        val first = pager.currentPage * per
+        s.visibleSents = ps.flatten().flatMap { b -> b.sents.map { it.id } }.toSet()
+        s.textProgress = (first + ps.size).toFloat() / latest.size
+        s.pageLabel = if (ps.size > 1) "${first + 1}–${first + ps.size} / ${latest.size}" else "${first + 1} / ${latest.size}"
         s.pageCount = latest.size
-        s.pageNow = pager.currentPage
+        s.pageNow = first
     }
-    // bookmark: go to its page
+    // bookmark: go to its spread
     LaunchedEffect(s.jump, sig) {
         val id = s.jump ?: return@LaunchedEffect
-        val i = pageOf(id)
+        val i = spreadOf(id)
         if (i >= 0) { s.anchor = id; pager.scrollToPage(i) }
         s.jump = null
     }
-    // sentence mode collapsed: show the page of the sentence it ended on
+    // sentence mode collapsed: show the spread of the sentence it ended on
     LaunchedEffect(s.syncTo, sig) {
         val id = s.syncTo ?: return@LaunchedEffect
-        val i = pageOf(id)
+        val i = spreadOf(id)
         if (i >= 0 && i != pager.currentPage) pager.animateScrollToPage(i)
         s.syncTo = null
     }
     Box(column) {
         HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { i ->
-            Column(
-                Modifier.fillMaxSize()
-                    .verticalScroll(rememberScrollState()).padding(horizontal = sidePad(s), vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(s.paraGap),
-            ) {
-                latest.getOrNull(i)?.forEach { b -> Paragraph(s, b.sents, b.first, b.last, b.start, label = b.start) }
+            val ps = spread(i)
+            if (per == 1) {
+                PageColumn(s, ps.firstOrNull().orEmpty(), Modifier.fillMaxSize())
+            } else {
+                Row(Modifier.fillMaxSize()) {
+                    PageColumn(s, ps.getOrElse(0) { emptyList() }, Modifier.weight(1f).fillMaxHeight())
+                    Box(Modifier.width(SPREAD_GAP).fillMaxHeight()) {
+                        VerticalDivider(Modifier.align(Alignment.Center).fillMaxHeight())
+                    }
+                    // the right page may be missing (the last spread): an empty side
+                    PageColumn(s, ps.getOrElse(1) { emptyList() }, Modifier.weight(1f).fillMaxHeight())
+                }
             }
         }
         if (s.wide && !s.book) TurnButtons(pager)
+    }
+}
+
+/** One page of the text view: its paragraphs, scrolled on its own. */
+@Composable
+private fun PageColumn(s: ReaderSession, page: List<Block>, modifier: Modifier) {
+    Column(
+        modifier
+            .verticalScroll(rememberScrollState()).padding(horizontal = sidePad(s), vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(s.paraGap),
+    ) {
+        page.forEach { b -> Paragraph(s, b.sents, b.first, b.last, b.start, label = b.start) }
     }
 }
 
@@ -2891,6 +2926,9 @@ fun isTablet(ctx: Context): Boolean = ctx.resources.configuration.smallestScreen
 
 /** Reading column width outside book mode (the same as the web version). */
 private val TEXT_COLUMN_MAX = 820.dp
+
+/** Book spread on a tablet in landscape: the gap (with a thin divider) between the two pages. */
+private val SPREAD_GAP = 32.dp
 
 /** Text side padding: room for the page-turn buttons on a tablet. */
 private fun sidePad(s: ReaderSession): Dp = if (s.wide) 64.dp else 16.dp
