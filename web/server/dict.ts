@@ -7,7 +7,7 @@ import { fail, json, readBody, str } from './util'
 const MAX_HINTS = 12
 const MAX_ITEMS = 5000
 const CHUNK = 100
-const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent'
+const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent' // same as DEFAULT_MODEL in src/settings.ts (2.5 is retired)
 
 export function normTerm(s: string): string {
   return s
@@ -163,7 +163,7 @@ async function translate(req: Request, env: Env, lang: string): Promise<Response
 
   const prompt = `Translate from ${source} to ${target}. Answer with the translation only.\n\n${text}`
   const translated = await geminiText(env, prompt, false)
-  if (!translated || !translated.trim()) return fail(502, 'Translation failed.')
+  if (!translated || !translated.trim()) return fail(502, `Translation failed${lastGeminiError ? ': ' + lastGeminiError : '.'}`)
   return json({ translations: [{ translatedText: translated.trim() }] })
 }
 
@@ -190,17 +190,26 @@ export async function aiVariants(env: Env, lang: string, locale: string, term: s
 }
 
 // One Gemini generateContent call. Returns the text of the first candidate, or null on any failure.
+// Gemini's own reason of the last failure (status + its message, never the key), shown in the 502 detail.
+let lastGeminiError = ''
+
 async function geminiText(env: Env, prompt: string, asJson: boolean): Promise<string | null> {
-  if (!env.GEMINI_API_KEY) return null
+  const key = (env.GEMINI_API_KEY ?? '').trim()
+  if (!key) return null
+  lastGeminiError = ''
   const generationConfig: Record<string, unknown> = { temperature: 0.2 }
   if (asJson) generationConfig.responseMimeType = 'application/json'
   try {
-    const res = await fetch(`${GEMINI_URL}?key=${encodeURIComponent(env.GEMINI_API_KEY)}`, {
+    const res = await fetch(GEMINI_URL, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig }),
     })
-    if (!res.ok) return null
+    if (!res.ok) {
+      const err = (await res.json().catch(() => null)) as { error?: { message?: string } } | null
+      lastGeminiError = `Gemini ${res.status} ${(err?.error?.message ?? '').slice(0, 200)}`.trim()
+      return null
+    }
     const data = (await res.json()) as GeminiResponse
     const parts = data.candidates?.[0]?.content?.parts ?? []
     return parts.map((p) => p.text ?? '').join('')
