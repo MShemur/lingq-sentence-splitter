@@ -108,6 +108,9 @@ fun PlayerScreen(state: AppState) {
         AudioLessons(state, Modifier.fillMaxSize()) { lang, l -> state.playLesson(lang, l) }
         return
     }
+    val attach = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.GetContent(),
+    ) { uri -> if (uri != null) s.attachAudio(uri) }
     LaunchedEffect(s) { if (s.paragraphs == null && s.error == null) s.load() }
     LaunchedEffect(s) {
         snapshotFlow { if (AudioEngine.key == s.audioKey) AudioEngine.position else -1L }
@@ -162,10 +165,14 @@ fun PlayerScreen(state: AppState) {
                     OutlinedButton(onClick = { s.load() }) { Text("Повторить") }
                 }
                 paras == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                s.audioUrl == null -> Text(
-                    "У этого урока нет аудио.", Modifier.align(Alignment.Center).padding(24.dp),
-                    textAlign = TextAlign.Center,
-                )
+                s.audioUrl == null -> Column(
+                    Modifier.align(Alignment.Center).padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text("У этого урока нет аудио.", textAlign = TextAlign.Center)
+                    if (state.api.isServer) OutlinedButton(onClick = { attach.launch("audio/*") }) { Text("Прикрепить аудио…") }
+                }
                 else -> androidx.compose.animation.AnimatedContent(
                     targetState = expanded,
                     // the window grows up to the full text from its bottom edge (and shrinks back down)

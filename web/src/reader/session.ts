@@ -835,6 +835,21 @@ export class ReaderSession {
       .finally(() => this.loadingSentences.delete(id))
   }
 
+  /** Own server: the audio file the user picked becomes this lesson's audio again; then the lesson is reloaded. */
+  async attachAudio(file: File) {
+    if (this.pod) return
+    say('Загружаю аудио… 0 %')
+    try {
+      await api.attachAudio(this.lang, this.lesson.id, file, file.name, (f) => say(`Загружаю аудио… ${Math.round(f * 100)} %`))
+      say('Аудио прикреплено ✅')
+      // the old audio is gone from the server: unload it, so the player takes the new address
+      if (audio.audioKey.value === this.audioKey) audio.stop()
+      await this.load()
+    } catch (e) {
+      say(errorText(e) || 'Не удалось прикрепить аудио')
+    }
+  }
+
   /**
    * "Translate again": Gemini makes a different translation (told the current one is poor);
    * without Gemini LingQ's ChatGPT retranslation is used (it is stored in the lesson on LingQ too).

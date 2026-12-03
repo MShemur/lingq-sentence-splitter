@@ -140,6 +140,16 @@ async function patchLesson(req: Request, env: Env, lang: string, id: number): Pr
     sets.push('audio_key = ?')
     binds.push(await putMedia(env, body.audio))
     replaced.push(row.audio_key)
+  } else if (typeof body.audioKey === 'string' && body.audioKey !== '' && body.audioKey !== row.audio_key) {
+    // audio uploaded in parts (/api/uploads/): a fresh object no other lesson uses (deleting a lesson deletes it)
+    const given = body.audioKey
+    if (!KEY_RE.test(given) || !(await env.MEDIA.head(given))) return fail(400, 'Bad audioKey.')
+    if (await env.DB.prepare('SELECT 1 AS x FROM lessons WHERE audio_key = ? LIMIT 1').bind(given).first()) {
+      return fail(400, 'Bad audioKey.')
+    }
+    sets.push('audio_key = ?')
+    binds.push(given)
+    replaced.push(row.audio_key)
   }
   if (isBlob(body.image)) {
     sets.push('image_key = ?')

@@ -334,6 +334,18 @@ async function main() {
     const abortInit = await call('/srv/api/uploads/', { method: 'POST', json: { name: 'x.ogg', type: 'audio/ogg' } })
     const ab = await call(`/srv/api/uploads/${abortInit.data?.key}/?uploadId=${encodeURIComponent(abortInit.data?.uploadId ?? '')}`, { method: 'DELETE' })
     check('DELETE uploads/{key}/ -> 204', ab.status === 204, `status ${ab.status}`)
+
+    // re-attach audio to an existing lesson: a new single-part upload, then PATCH audioKey
+    const ri = await call('/srv/api/uploads/', { method: 'POST', json: { name: 'again.mp3', type: 'audio/mpeg' } })
+    const rq = `?uploadId=${encodeURIComponent(ri.data?.uploadId ?? '')}`
+    const rp = await call(`/srv/api/uploads/${ri.data?.key}/1/${rq}`, { method: 'PUT', form: new Uint8Array(3000).fill(7) })
+    await call(`/srv/api/uploads/${ri.data?.key}/complete/`, { method: 'POST', json: { uploadId: ri.data?.uploadId, parts: [{ part: 1, etag: rp.data?.etag }] } })
+    const oldUrl = (await call(`/srv/api/v3/de/lessons/${state.uploadLesson}/`)).data?.audioUrl
+    const pa = await call(`/srv/api/v3/de/lessons/${state.uploadLesson}/`, { method: 'PATCH', json: { audioKey: ri.data?.key } })
+    check('PATCH lesson audioKey -> 200, new audioUrl', pa.status === 200 && pa.data?.audioUrl && pa.data.audioUrl !== oldUrl, `status ${pa.status}`)
+    if (oldUrl) check('replaced audio deleted (404)', (await mediaFetch(oldUrl)).status === 404, '')
+    const pb = await call(`/srv/api/v3/de/lessons/${state.uploadLesson}/`, { method: 'PATCH', json: { audioKey: 'ffffffffffffffffffffffffffffffff.mp3' } })
+    check('PATCH lesson unknown audioKey -> 400', pb.status === 400, `status ${pb.status}`)
   })
 
   // --- deletes ---

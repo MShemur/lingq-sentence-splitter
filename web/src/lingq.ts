@@ -258,6 +258,22 @@ export async function importLessonAudio(lang: string, course: number, title: str
   return (await call('POST', `/api/v3/${lang}/lessons/import/`, f)).id
 }
 
+/**
+ * Own server only: attaches an audio file again to a lesson whose audio the server removed. The sentence timestamps
+ * stay, so the same file plays in sync. onProgress: 0..1 during a big upload.
+ */
+export async function attachAudio(lang: string, id: number, audio: Blob, fileName: string, onProgress?: (f: number) => void): Promise<void> {
+  if (!isServer()) throw new ApiError('Только для своего сервера')
+  if (audio.size > SRV_SINGLE_MAX) {
+    const audioKey = await uploadInParts(audio, fileName, onProgress)
+    await call('PATCH', `/api/v3/${lang}/lessons/${id}/`, { audioKey })
+    return
+  }
+  const f = new FormData()
+  f.append('audio', audio, fileName)
+  await call('PATCH', `/api/v3/${lang}/lessons/${id}/`, f)
+}
+
 /** "ok", "pending" (LingQ still processes it) or "none". */
 export async function audioState(lang: string, id: number): Promise<'ok' | 'pending' | 'none'> {
   const o = await call('GET', `/api/v3/${lang}/lessons/${id}/`)

@@ -362,6 +362,24 @@ class LingqApi(private val key: String, private val base: String = LINGQ_BASE, v
         }
     }
 
+    /**
+     * Our server only: puts [audio] back on lesson [id] (the server removed it to free space). Sentence times stay.
+     * Big (or unknown-size) audio goes in parts first, like an import.
+     */
+    fun attachAudio(lang: String, id: Int, audio: okhttp3.RequestBody, fileName: String) {
+        if (!isServer) throw ApiException("Только для своего сервера")
+        val size = audio.contentLength()
+        if (size < 0 || size > SINGLE_MAX) {
+            val audioKey = uploadAudio(audio, fileName)
+            call("PATCH", "$base/v3/$lang/lessons/$id/", JSONObject().put("audioKey", audioKey).toString())
+            return
+        }
+        val form = okhttp3.MultipartBody.Builder().setType(okhttp3.MultipartBody.FORM)
+            .addFormDataPart("audio", fileName, audio)
+            .build()
+        send("PATCH", "$base/v3/$lang/lessons/$id/", form)
+    }
+
     /** Creates a private lesson in [course]; returns its id. */
     fun importLesson(lang: String, course: Int, title: String, text: String): Int {
         val body = JSONObject()

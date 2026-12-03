@@ -17,7 +17,7 @@ import { ReaderHelp } from './Help'
 import { emphSpans, ref as wordRef, refSent, type ReaderSession, type Sent, type Token, type WordRef, refToken } from './session'
 import { isBigPic, type ShownPic } from '../bookpics'
 import { playLesson } from '../player'
-import { levelName } from '../lingq'
+import { isServer, levelName } from '../lingq'
 import { LessonDeleteDialog } from '../screens/CourseEdit'
 import { PdfReader } from './PdfReader'
 import { ttsSpeak, ttsSpeaking, ttsStop } from '../tts'
@@ -253,9 +253,14 @@ function ReaderActions({ s }: { s: ReaderSession }) {
   const [help, setHelp] = useState(false)
   const [del, setDel] = useState(false)
   const [aiAsk, setAiAsk] = useState(false)
+  const audioIn = useRef<HTMLInputElement>(null)
   return (
     <>
       {help && <ReaderHelp onClose={() => setHelp(false)} />}
+      <input ref={audioIn} type="file" accept="audio/*,video/*" hidden onChange={(e) => {
+        const f = e.currentTarget.files?.[0]; e.currentTarget.value = ''
+        if (f) void s.attachAudio(f)
+      }} />
       {aiAsk && (
         <Dialog title="Обработать текст с ИИ?" onClose={() => setAiAsk(false)} actions={<>
           <button class="btn text" onClick={() => setAiAsk(false)}>Отмена</button>
@@ -308,6 +313,9 @@ function ReaderActions({ s }: { s: ReaderSession }) {
                 close()
                 playLesson(s.lang, { ...s.lesson, title: s.title.value, audio: s.audioUrl.value ?? '' })
               }}>Слушать в плеере</MenuItem>
+            )}
+            {isServer() && s.canEdit && (
+              <MenuItem icon="upload" onClick={() => { close(); audioIn.current?.click() }}>Прикрепить аудио…</MenuItem>
             )}
             <MenuItem icon="chart" onClick={() => { close(); void s.detectLevel() }}>
               {s.levelBusy.value ? 'Определяю уровень…' : 'Определить уровень (ИИ)'}

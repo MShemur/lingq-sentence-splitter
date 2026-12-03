@@ -102,6 +102,7 @@ function PlayerLesson({ s }: { s: ReaderSession }) {
   const [picker, setPicker] = useState(false)
   const [marks, setMarks] = useState(false)
   const [job, setJob] = useState<BgJob | null>(null)
+  const audioIn = useRef<HTMLInputElement>(null)
   const top = stack.value.at(-1)
   // reading the text in the player counts as study time too (listening is counted by the audio)
   useReadingTimer(top?.k === 'player' && expanded && !audio.playing.value)
@@ -145,7 +146,16 @@ function PlayerLesson({ s }: { s: ReaderSession }) {
             <PodRunCard s={s} />
           </div>
           : !paras ? <div class="player-skeleton"><div class="skeleton line" /><div class="skeleton line wide" /><div class="skeleton line" /></div>
-          : !url ? <p class="empty">У этого урока нет аудио.</p>
+          : !url ? <>
+            <p class="empty">У этого урока нет аудио.</p>
+            {api.isServer() && s.canEdit && <div class="pad center">
+              <button class="btn tonal" onClick={() => audioIn.current?.click()}>Прикрепить аудио…</button>
+              <input ref={audioIn} type="file" accept="audio/*,video/*" hidden onChange={(e) => {
+                const f = e.currentTarget.files?.[0]; e.currentTarget.value = ''
+                if (f) void s.attachAudio(f)
+              }} />
+            </div>}
+          </>
           : <>
             {s.pod && <PodStatus pod={s.pod} />}
             {expanded ? <FullText s={s} /> : <TextWindow s={s} onOpen={() => setExpanded(true)} />}

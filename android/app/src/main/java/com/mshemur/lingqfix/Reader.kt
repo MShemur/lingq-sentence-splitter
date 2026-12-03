@@ -1162,6 +1162,25 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
         if (sentenceAtBottom && audioUrl != null) AudioEngine.setStarts(audioKey, flat.map { it.start })
     }
 
+    /** Our server only: puts an audio/video file back on this lesson, then reads the lesson again (its audio URL). */
+    fun attachAudio(uri: android.net.Uri) {
+        val ctx = app.ctx
+        app.scope.launch {
+            try {
+                app.say("Загружаю аудио…")
+                withContext(Dispatchers.IO) {
+                    app.api.attachAudio(lang, lesson.id, UriBody(ctx, uri), Sources.name(ctx, uri))
+                }
+                app.say("Аудио прикреплено ✅")
+                // the old audio is gone from the server: unload it, so the player takes the new address
+                if (AudioEngine.key == audioKey) AudioEngine.stop()
+                load()
+            } catch (e: Exception) {
+                app.say(e.message ?: "Ошибка")
+            }
+        }
+    }
+
     /**
      * [onDone] runs when the lesson is read (or failed): ok = read, kept = the pending remap's (kept, total) if one ran.
      * A remap pending from an AI rewrite whose reading failed runs here, after the first good read.
@@ -2164,6 +2183,9 @@ fun ReaderActions(state: AppState, s: ReaderSession) {
     if (delete) LessonDeleteDialog(state, s) { delete = false }
     var words by remember { mutableStateOf(false) }
     if (words) MarkedWordsDialog(s) { words = false }
+    val attach = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.GetContent(),
+    ) { uri -> if (uri != null) s.attachAudio(uri) }
     IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Ещё") }
     // stays inside the screen and scrolls (book mode hides the system bars, the window is then the whole screen)
     DropdownMenu(
@@ -2223,6 +2245,12 @@ fun ReaderActions(state: AppState, s: ReaderSession) {
             text = { Text("Слушать в плеере") },
             leadingIcon = { Icon(AppIcons.Headphones, contentDescription = null) },
             onClick = { menu = false; state.playLesson(s.lang, Lesson(s.lesson.id, s.title, s.lesson.imageUrl, courseTitle = s.lesson.courseTitle)) },
+        )
+        // our own server removed the audio to free space: the file goes back onto the lesson (sentence times stay)
+        if (state.api.isServer && !s.isPod && !s.local) DropdownMenuItem(
+            text = { Text("Прикрепить аудио…") },
+            leadingIcon = { Icon(AppIcons.Headphones, contentDescription = null) },
+            onClick = { menu = false; attach.launch("audio/*") },
         )
         // LingQ lesson only (a PDF book on the phone has no lesson on LingQ)
         if (!s.local) DropdownMenuItem(
