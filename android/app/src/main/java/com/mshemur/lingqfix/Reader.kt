@@ -24,6 +24,8 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -466,7 +468,7 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
     var wide by mutableStateOf(false)
     /** Book mode: full screen, the top bar stays in place above the text. */
     val book get() = app.book
-    var docked by mutableStateOf(app.prefs.dockPanel)
+    var docked by mutableStateOf(app.prefs.dockPanel ?: isTablet(app.ctx))
     val panelActive get() = wide && docked
 
     fun setDock(on: Boolean) {
@@ -2477,7 +2479,7 @@ fun ReaderScreen(s: ReaderSession) {
             confirmButton = { TextButton(onClick = { s.levelResult = null }) { Text("OK") } },
         )
     }
-    val wide = LocalConfiguration.current.screenWidthDp > 600
+    val wide = isTablet(LocalContext.current)
     SideEffect { s.wide = wide }
     val paras = s.paragraphs
     val err = s.error
@@ -2788,14 +2790,16 @@ private fun PagedText(s: ReaderSession, paras: List<List<Sent>>) {
     val textStyle = MaterialTheme.typography.bodyLarge
     val widths = remember(s.font, density, s.lineSpacing) { HashMap<String, Int>() }
     val lock = remember { Mutex() }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         val padH = with(density) { sidePad(s).roundToPx() }
         val padV = with(density) { 12.dp.roundToPx() }
         val book = s.book
         val gap = with(density) { s.paraGap.roundToPx() }
         val spacing = s.lineSpacing
         val indentEm = s.paraIndent
-        val w = (constraints.maxWidth - 2 * padH).coerceAtLeast(1)
+        // the text column (not in book mode) is limited and centred; pages are measured at the same width
+        val colW = if (book) constraints.maxWidth else minOf(constraints.maxWidth, with(density) { TEXT_COLUMN_MAX.roundToPx() })
+        val w = (colW - 2 * padH).coerceAtLeast(1)
         val h = if (constraints.hasBoundedHeight) ((constraints.maxHeight - 2 * padV) * 0.99f).toInt() else Int.MAX_VALUE
         val font = s.font
         // the old pages stay on screen until the new ones are ready
@@ -2807,12 +2811,13 @@ private fun PagedText(s: ReaderSession, paras: List<List<Sent>>) {
                 }
             }
         }
-        pages?.let { (p, sp) -> androidx.compose.runtime.CompositionLocalProvider(LocalSplits provides sp) { TextPager(s, p) } }
+        val column = if (book) Modifier.fillMaxSize() else Modifier.widthIn(max = TEXT_COLUMN_MAX).fillMaxSize()
+        pages?.let { (p, sp) -> androidx.compose.runtime.CompositionLocalProvider(LocalSplits provides sp) { TextPager(s, p, column) } }
     }
 }
 
 @Composable
-private fun TextPager(s: ReaderSession, pages: List<List<Block>>) {
+private fun TextPager(s: ReaderSession, pages: List<List<Block>>, column: Modifier) {
     val pager = rememberPagerState { pages.size }
     val latest by rememberUpdatedState(pages)
     val sig = pages.map { p -> p.first().sents.first().id }   // changes only when the split changes
@@ -2865,7 +2870,7 @@ private fun TextPager(s: ReaderSession, pages: List<List<Block>>) {
         if (i >= 0 && i != pager.currentPage) pager.animateScrollToPage(i)
         s.syncTo = null
     }
-    Box(Modifier.fillMaxSize()) {
+    Box(column) {
         HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { i ->
             Column(
                 Modifier.fillMaxSize()
@@ -2880,6 +2885,12 @@ private fun TextPager(s: ReaderSession, pages: List<List<Block>>) {
 }
 
 private val PANEL_WIDTH = 340.dp
+
+/** Tablet: the smallest screen side is at least 600 dp, so it stays a tablet when the phone is turned sideways. */
+fun isTablet(ctx: Context): Boolean = ctx.resources.configuration.smallestScreenWidthDp >= 600
+
+/** Reading column width outside book mode (the same as the web version). */
+private val TEXT_COLUMN_MAX = 820.dp
 
 /** Text side padding: room for the page-turn buttons on a tablet. */
 private fun sidePad(s: ReaderSession): Dp = if (s.wide) 64.dp else 16.dp
@@ -3386,8 +3397,8 @@ private fun SentencePager(s: ReaderSession) {
             }
         }
         Row(Modifier.fillMaxWidth().weight(1f)) {
-            Box(Modifier.weight(1f).fillMaxHeight().nestedScroll(pullDown)) {
-                HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { i ->
+            Box(Modifier.weight(1f).fillMaxHeight().nestedScroll(pullDown), contentAlignment = Alignment.TopCenter) {
+                HorizontalPager(pager, Modifier.widthIn(max = TEXT_COLUMN_MAX).fillMaxSize(), beyondViewportPageCount = 1) { i ->
                     val sent = list[i]
                     // sentence and translation in the middle of the page; long ones scroll
                     BoxWithConstraints(Modifier.fillMaxSize()) {

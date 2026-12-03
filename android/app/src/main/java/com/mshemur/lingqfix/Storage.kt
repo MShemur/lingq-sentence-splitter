@@ -232,10 +232,10 @@ class Prefs(ctx: Context) {
     var promptChatWord: String
         get() = read("promptChatWord", Prompts.CHAT_WORD).ifBlank { Prompts.CHAT_WORD }
         set(v) = p.edit().putString("promptChatWord", v).apply()
-    /** Tablet: word window docked at the right of the reader. */
-    var dockPanel: Boolean
-        get() = read("dockPanel", "0") == "1"
-        set(v) = write("dockPanel", if (v) "1" else "0")
+    /** Tablet: word window docked at the right of the reader. null = never set (a tablet starts docked). */
+    var dockPanel: Boolean?
+        get() = when (read("dockPanel", "")) { "1" -> true; "0" -> false; else -> null }
+        set(v) = write("dockPanel", when (v) { true -> "1"; false -> "0"; null -> "" })
     /** Sentence mode shows the translation under the sentence. */
     var smTranslation: Boolean
         get() = read("smTranslation", "1") == "1"
