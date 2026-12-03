@@ -1,6 +1,7 @@
 import type { Env } from './util';
+import { markAudioUsed } from './cleanup';
 
-const KEY_RE = /^[0-9a-f]{32}\.[a-z0-9]{1,5}$/;
+export const KEY_RE = /^[0-9a-f]{32}\.[a-z0-9]{1,5}$/;
 const EXT_RE = /^[a-z0-9]{1,5}$/;
 
 const EXT_BY_TYPE: Record<string, string> = {
@@ -15,7 +16,7 @@ const EXT_BY_TYPE: Record<string, string> = {
   'image/webp': 'webp',
 };
 
-const TYPE_BY_EXT: Record<string, string> = {
+export const TYPE_BY_EXT: Record<string, string> = {
   mp3: 'audio/mpeg',
   m4a: 'audio/mp4',
   ogg: 'audio/ogg',
@@ -34,7 +35,7 @@ function randomHex(): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-function extFromName(name: string): string | undefined {
+export function extFromName(name: string): string | undefined {
   const dot = name.lastIndexOf('.');
   if (dot < 0) return undefined;
   const ext = name.slice(dot + 1).toLowerCase();
@@ -43,6 +44,26 @@ function extFromName(name: string): string | undefined {
 
 function isFileLike(data: File | Blob | ArrayBuffer): data is File | Blob {
   return typeof Blob !== 'undefined' && data instanceof Blob;
+}
+
+/** Picks the file extension: given ext, else file name, else MIME type (file, then contentType), else 'bin'. */
+export function pickExt(givenExt: string | undefined, fileExt: string | undefined, fileType: string, contentType?: string): string {
+  if (givenExt && EXT_RE.test(givenExt)) return givenExt;
+  if (fileExt) return fileExt;
+  // multipart uploads arrive as File named "blob": take the extension from the MIME type
+  if (Object.prototype.hasOwnProperty.call(EXT_BY_TYPE, fileType)) return EXT_BY_TYPE[fileType];
+  if (contentType && EXT_BY_TYPE[contentType]) return EXT_BY_TYPE[contentType];
+  return 'bin';
+}
+
+/** Content type stored with a media object. */
+export function mediaContentType(fileType: string | undefined, ext: string): string {
+  return fileType || TYPE_BY_EXT[ext] || 'application/octet-stream';
+}
+
+/** Random unguessable media key with the given extension. */
+export function newMediaKey(ext: string): string {
+  return `${randomHex()}.${ext}`;
 }
 
 /** Stores bytes in R2 under a random unguessable key and returns the key. */
@@ -62,23 +83,10 @@ export async function putMedia(
   }
 
   const givenExt = ext ? ext.replace(/^\./, '').toLowerCase() : undefined;
-  let finalExt: string;
-  if (givenExt && EXT_RE.test(givenExt)) {
-    finalExt = givenExt;
-  } else if (fileExt) {
-    finalExt = fileExt;
-  } else if (Object.prototype.hasOwnProperty.call(EXT_BY_TYPE, fileType)) {
-    // multipart uploads arrive as File named "blob": take the extension from the MIME type
-    finalExt = EXT_BY_TYPE[fileType];
-  } else if (contentType && EXT_BY_TYPE[contentType]) {
-    finalExt = EXT_BY_TYPE[contentType];
-  } else {
-    finalExt = 'bin';
-  }
-
-  const type = fileType || contentType || TYPE_BY_EXT[finalExt] || 'application/octet-stream';
+  const finalExt = pickExt(givenExt, fileExt, fileType, contentType);
+  const type = mediaContentType(fileType || contentType, finalExt);
   const buffer = isFileLike(data) ? await data.arrayBuffer() : data;
-  const key = `${randomHex()}.${finalExt}`;
+  const key = newMediaKey(finalExt);
   await env.MEDIA.put(key, buffer, { httpMetadata: { contentType: type } });
   return key;
 }
@@ -146,8 +154,9 @@ function parseRange(header: string | null, size: number): ByteRange {
   return { start, end };
 }
 
-/** Serves a media object publicly (keys are unguessable), with HTTP Range support. */
-export async function mediaGet(req: Request, env: Env, key: string): Promise<Response> {
+/** Serves a media object publicly (keys are unguessable), with HTTP Range support. [bg] runs work after the
+ *  answer (ctx.waitUntil); used to mark lesson audio as played for the clean-up. */
+export async function mediaGet(req: Request, env: Env, key: string, bg?: (p: Promise<unknown>) => void): Promise<Response> {
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     return plain(405, 'Method Not Allowed', { Allow: 'GET, HEAD' });
   }
@@ -161,6 +170,10 @@ export async function mediaGet(req: Request, env: Env, key: string): Promise<Res
   const headers = baseHeaders(contentType);
   const range = parseRange(req.headers.get('Range'), size);
   const isHead = req.method === 'HEAD';
+  // playback start of lesson audio counts as use (see cleanup.ts); later range requests of the same play do not
+  if (bg && !isHead && /^(audio|video)\//.test(contentType) && (!range || (range !== 'unsatisfiable' && range.start === 0))) {
+    bg(markAudioUsed(env, key));
+  }
 
   if (range === 'unsatisfiable') {
     headers.set('Content-Range', `bytes */${size}`);

@@ -46,9 +46,10 @@ export async function call(method: string, url: string, body?: unknown, key = au
         headers: {
           Authorization: `Token ${key}`,
           Accept: 'application/json',
-          ...(body !== undefined && !(body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}),
+          ...(body instanceof Blob ? { 'Content-Type': 'application/octet-stream' }
+            : body !== undefined && !(body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}),
         },
-        body: body instanceof FormData ? body : body !== undefined ? JSON.stringify(body) : undefined,
+        body: body instanceof FormData || body instanceof Blob ? body : body !== undefined ? JSON.stringify(body) : undefined,
       })
     } catch {
       log('lingq', `${method} ${shortUrl(url)} ✗ нет связи`)
@@ -201,8 +202,52 @@ export async function importLesson(lang: string, course: number, title: string, 
   return d.id
 }
 
-/** Creates a private lesson in [course] with an audio file (multipart); returns its id. */
-export async function importLessonAudio(lang: string, course: number, title: string, text: string, audio: Blob, fileName: string): Promise<number> {
+/** Our server rejects bodies over 100 MB (HTTP 413): bigger audio goes in parts. */
+const SRV_SINGLE_MAX = 90 * 1024 * 1024
+const SRV_PART = 50 * 1024 * 1024
+
+/** Uploads a big file to our server in parts (multipart upload); returns the file key. */
+async function uploadInParts(audio: Blob, fileName: string, onProgress?: (fraction: number) => void): Promise<string> {
+  const start = await call('POST', '/api/uploads/', { name: fileName, type: audio.type || 'application/octet-stream' })
+  const key: string = start.key
+  const uploadId: string = start.uploadId
+  const q = `?uploadId=${encodeURIComponent(uploadId)}`
+  try {
+    const parts: { part: number; etag: string }[] = []
+    const total = Math.ceil(audio.size / SRV_PART)
+    for (let n = 1; n <= total; n++) {
+      const chunk = audio.slice((n - 1) * SRV_PART, n * SRV_PART)
+      let res: any
+      for (let attempt = 0; ; attempt++) {
+        try {
+          res = await call('PUT', `/api/uploads/${key}/${n}/${q}`, chunk)
+          break
+        } catch (e) {
+          // a refused part (4xx) will not get better; call() itself already repeats 429 / 5xx
+          const st = (e as ApiError).status ?? 0
+          if (attempt >= 2 || (st >= 400 && st < 500)) throw e
+          log('lingq', `Часть ${n} не отправлена, повтор ${attempt + 1}: ${(e as Error).message}`)
+          await sleep(attempt === 0 ? 2000 : 4000)
+        }
+      }
+      parts.push({ part: n, etag: res.etag })
+      onProgress?.(n / total)
+    }
+    const done = await call('POST', `/api/uploads/${key}/complete/`, { uploadId, parts })
+    return done?.key ?? key
+  } catch (e) {
+    await call('DELETE', `/api/uploads/${key}/${q}`).catch(() => {})
+    throw e
+  }
+}
+
+/** Creates a private lesson in [course] with an audio file (multipart); returns its id. onProgress: 0..1 during a big server upload. */
+export async function importLessonAudio(lang: string, course: number, title: string, text: string, audio: Blob, fileName: string, onProgress?: (fraction: number) => void): Promise<number> {
+  if (isServer() && audio.size > SRV_SINGLE_MAX) {
+    const audioKey = await uploadInParts(audio, fileName, onProgress)
+    const d = await call('POST', `/api/v3/${lang}/lessons/import/`, { title: title.slice(0, 250), text, collection: course, status: 'private', save: true, audioKey })
+    return d.id
+  }
   const f = new FormData()
   f.append('title', title.slice(0, 250))
   f.append('text', text)

@@ -41,4 +41,19 @@ interface R2Bucket {
   ): Promise<R2Object>;
   delete(key: string): Promise<void>;
   list(opts?: { prefix?: string; cursor?: string; limit?: number }): Promise<{ objects: R2Object[]; truncated: boolean; cursor?: string }>;
+  createMultipartUpload(key: string, options?: { httpMetadata?: { contentType?: string } }): Promise<R2MultipartUpload>;
+  resumeMultipartUpload(key: string, uploadId: string): R2MultipartUpload;
+}
+
+interface R2UploadedPart {
+  partNumber: number;
+  etag: string;
+}
+
+interface R2MultipartUpload {
+  key: string;
+  uploadId: string;
+  uploadPart(partNumber: number, value: ArrayBuffer | ReadableStream | string): Promise<R2UploadedPart>;
+  abort(): Promise<void>;
+  complete(parts: R2UploadedPart[]): Promise<R2Object>;
 }

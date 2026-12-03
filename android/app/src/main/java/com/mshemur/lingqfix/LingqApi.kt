@@ -19,6 +19,11 @@ class LingqApi(private val key: String, private val base: String = LINGQ_BASE, v
     companion object {
         const val LINGQ_BASE = "https://www.lingq.com/api"
         private val JSON_TYPE = "application/json; charset=utf-8".toMediaType()
+        private val OCTET = "application/octet-stream".toMediaType()
+        /** Upload part size (50 MiB); every part but the last is exactly this long. */
+        private const val PART = 52428800
+        /** Larger audio (or unknown size) goes through the chunked upload (90 MiB). */
+        private const val SINGLE_MAX = 94371840L
         val http: OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(180, TimeUnit.SECONDS)
@@ -260,8 +265,23 @@ class LingqApi(private val key: String, private val base: String = LINGQ_BASE, v
 
     private fun coverExt(type: String) = when { type.contains("png") -> "png"; type.contains("webp") -> "webp"; type.contains("gif") -> "gif"; else -> "jpg" }
 
-    /** Creates a private lesson in [course] with an audio file; returns its id. */
+    /**
+     * Creates a private lesson in [course] with an audio file; returns its id.
+     * Our server (Cloudflare) rejects bodies over 100 MB: a bigger (or unknown-size) audio goes in parts first.
+     */
     fun importLessonAudio(lang: String, course: Int, title: String, text: String, audio: okhttp3.RequestBody, fileName: String): Int {
+        val size = audio.contentLength()
+        if (isServer && (size < 0 || size > SINGLE_MAX)) {
+            val audioKey = uploadAudio(audio, fileName)
+            val body = JSONObject()
+                .put("title", title.take(250))
+                .put("text", text)
+                .put("collection", course)
+                .put("status", "private")
+                .put("save", true)
+                .put("audioKey", audioKey)
+            return JSONObject(call("POST", "$base/v3/$lang/lessons/import/", body.toString())).getInt("id")
+        }
         val form = okhttp3.MultipartBody.Builder().setType(okhttp3.MultipartBody.FORM)
             .addFormDataPart("title", title.take(250))
             .addFormDataPart("text", text)
@@ -271,6 +291,65 @@ class LingqApi(private val key: String, private val base: String = LINGQ_BASE, v
             .addFormDataPart("audio", fileName, audio)
             .build()
         return JSONObject(send("POST", "$base/v3/$lang/lessons/import/", form)).getInt("id")
+    }
+
+    /** Uploads [audio] to our server in PART-sized pieces (one buffer at a time); returns the file key. */
+    private fun uploadAudio(audio: okhttp3.RequestBody, fileName: String): String {
+        val type = audio.contentType()?.toString() ?: "application/octet-stream"
+        val input = (audio as? UriBody)?.open() ?: throw ApiException("аудио нельзя прочитать по частям")
+        return input.use { stream ->
+            val init = JSONObject(call("POST", "$base/uploads/", JSONObject().put("name", fileName).put("type", type).toString()))
+            val key = init.getString("key")
+            val uploadId = init.getString("uploadId")
+            val q = "uploadId=" + java.net.URLEncoder.encode(uploadId, "UTF-8")
+            try {
+                val parts = JSONArray()
+                val buf = ByteArray(PART)
+                var n = 0
+                while (true) {
+                    val got = readFully(stream, buf)
+                    if (got == 0) break
+                    n++
+                    val chunk = buf.toRequestBody(OCTET, 0, got)
+                    val etag = withRetry { JSONObject(send("PUT", "$base/uploads/$key/$n/?$q", chunk)).optString("etag") }
+                    parts.put(JSONObject().put("part", n).put("etag", etag))
+                    if (got < PART) break
+                }
+                JSONObject(call("POST", "$base/uploads/$key/complete/", JSONObject().put("uploadId", uploadId).put("parts", parts).toString()))
+                key
+            } catch (e: Throwable) {
+                runCatching { call("DELETE", "$base/uploads/$key/?$q") }
+                throw e
+            }
+        }
+    }
+
+    /** Fills [buf] from [input] until it is full or the stream ends; returns the number of bytes read. */
+    private fun readFully(input: java.io.InputStream, buf: ByteArray): Int {
+        var n = 0
+        while (n < buf.size) {
+            val r = input.read(buf, n, buf.size - n)
+            if (r < 0) break
+            n += r
+        }
+        return n
+    }
+
+    /** Runs [block] up to 3 times in total, waiting 2 s, then 4 s. A refused request (4xx) is not repeated;
+     *  send() itself already repeats 429 / 5xx. */
+    private fun <T> withRetry(block: () -> T): T {
+        var delayMs = 2000L
+        var attempt = 0
+        while (true) {
+            try {
+                return block()
+            } catch (e: Exception) {
+                if (attempt >= 2 || (e is ApiException && e.code in 400..499)) throw e
+                attempt++
+                Thread.sleep(delayMs)
+                delayMs *= 2
+            }
+        }
     }
 
     /** "ok", "pending" (LingQ still processes it) or "none". */

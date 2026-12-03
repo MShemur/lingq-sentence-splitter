@@ -1,7 +1,7 @@
 // Lesson endpoints of the /srv/ server: lessons/{id}/ (GET, PATCH, DELETE), editor, import, translation stub.
 import type { Env } from './util'
 import { fail, json, nowIso, num, readBody, str } from './util'
-import { deleteMedia, mediaUrl, putMedia } from './media'
+import { KEY_RE, deleteMedia, mediaUrl, putMedia } from './media'
 import { lessonJson, type LessonRow } from './shape'
 import { textToParagraphs, wordCountOf, type Para } from './split'
 
@@ -190,7 +190,21 @@ async function importLesson(req: Request, env: Env, lang: string): Promise<Respo
     .first<{ m: number }>()
   const pos = (maxRow?.m ?? -1) + 1
 
-  const audioKey = isBlob(body.audio) ? await putMedia(env, body.audio) : null
+  // audio: an uploaded blob, or the key of a file already stored by the chunked upload (uploads.ts)
+  let audioKey: string | null = null
+  if (isBlob(body.audio)) {
+    audioKey = await putMedia(env, body.audio)
+  } else if (body.audioKey !== undefined && body.audioKey !== null && body.audioKey !== '') {
+    const given = body.audioKey
+    if (typeof given !== 'string' || !KEY_RE.test(given) || !(await env.MEDIA.head(given))) {
+      return fail(400, 'Bad audioKey.')
+    }
+    // only a fresh upload: deleting this lesson deletes its audio, which must not break another lesson
+    if (await env.DB.prepare('SELECT 1 AS x FROM lessons WHERE audio_key = ? LIMIT 1').bind(given).first()) {
+      return fail(400, 'Bad audioKey.')
+    }
+    audioKey = given
+  }
   const imageKey = isBlob(body.image) ? await putMedia(env, body.image) : null
 
   const now = nowIso()

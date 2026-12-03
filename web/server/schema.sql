@@ -43,6 +43,16 @@ CREATE TABLE IF NOT EXISTS dict (
 
 CREATE INDEX IF NOT EXISTS dict_lang_term_locale ON dict(lang, term, locale);
 
+CREATE TABLE IF NOT EXISTS meta (
+  k TEXT PRIMARY KEY,
+  v TEXT
+);
+
+CREATE TABLE IF NOT EXISTS audio_use (
+  key TEXT PRIMARY KEY,
+  t TEXT
+);
+
 -- Our ids start at 900000000 so they never collide with LingQ ids cached on devices.
 INSERT INTO sqlite_sequence(name, seq) SELECT 'courses', 900000000 WHERE NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name='courses');
 INSERT INTO sqlite_sequence(name, seq) SELECT 'lessons', 900000000 WHERE NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name='lessons');

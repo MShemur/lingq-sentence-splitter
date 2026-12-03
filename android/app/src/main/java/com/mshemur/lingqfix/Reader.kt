@@ -1315,7 +1315,8 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
         try {
             val h = withContext(Dispatchers.IO) {
                 app.api.hints(lang, word, target).ifEmpty {
-                    if (word != word.lowercase()) app.api.hints(lang, word.lowercase(), target) else emptyList()
+                    // our server already looks words up in lowercase: a second request would only wait for its AI again
+                    if (word != word.lowercase() && app.backend != "server") app.api.hints(lang, word.lowercase(), target) else emptyList()
                 }
             }
             hintsCache[word] = h

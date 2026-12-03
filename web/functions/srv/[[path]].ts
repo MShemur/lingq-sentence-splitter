@@ -7,12 +7,14 @@ import { courses } from '../../server/courses'
 import { lessons } from '../../server/lessons'
 import { dict } from '../../server/dict'
 import { files } from '../../server/files'
+import { uploads } from '../../server/uploads'
+import { maybeCleanAudio } from '../../server/cleanup'
 
 type Handler = (req: Request, env: Env, path: string, url: URL) => Promise<Response | null>
 
-const handlers: Handler[] = [courses, lessons, dict, files]
+const handlers: Handler[] = [courses, lessons, dict, files, uploads]
 
-export const onRequest = async (ctx: { request: Request; env: Env }): Promise<Response> => {
+export const onRequest = async (ctx: { request: Request; env: Env; waitUntil: (p: Promise<unknown>) => void }): Promise<Response> => {
   const { request, env } = ctx
   try {
     const url = new URL(request.url)
@@ -20,7 +22,7 @@ export const onRequest = async (ctx: { request: Request; env: Env }): Promise<Re
 
     if (p.startsWith('/media/')) {
       // Media is served without the token check so that <audio>/<img> tags can load it directly.
-      return await mediaGet(request, env, p.slice(7))
+      return await mediaGet(request, env, p.slice(7), (x) => ctx.waitUntil(x))
     }
 
     // Setup problems get their own message (no secret values in it), so «Проверить» in the apps tells what is missing.
@@ -30,6 +32,8 @@ export const onRequest = async (ctx: { request: Request; env: Env }): Promise<Re
     if (!authOk(request, env)) return fail(401, 'Invalid token.')
 
     await ensureSchema(env)
+    // once a day: remove audio not used for a month (runs after the answer is sent)
+    ctx.waitUntil(maybeCleanAudio(env))
 
     for (const handler of handlers) {
       const res = await handler(request, env, p, url)

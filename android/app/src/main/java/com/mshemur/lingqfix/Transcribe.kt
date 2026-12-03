@@ -205,8 +205,10 @@ class UriBody(private val ctx: Context, private val uri: Uri) : RequestBody() {
 
     override fun contentType(): MediaType? = type
     override fun contentLength(): Long = if (length >= 0) length else -1L
+    /** Opens the file for reading in chunks (caller closes it). */
+    fun open(): java.io.InputStream = ctx.contentResolver.openInputStream(uri) ?: throw ApiException("файл недоступен")
     override fun writeTo(sink: BufferedSink) {
-        val input = ctx.contentResolver.openInputStream(uri) ?: throw ApiException("файл недоступен")
+        val input = open()
         input.source().use { sink.writeAll(it) }
     }
 }

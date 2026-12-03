@@ -166,7 +166,7 @@ async function main() {
     const lv = await call(`/srv/api/v3/de/lessons/${state.l1}/`, { method: 'PATCH', json: { level: 3 } })
     check('PATCH level -> 200', lv.status === 200, `status ${lv.status}`)
     const g = await call(`/srv/api/v3/de/lessons/${state.l1}/`)
-    check('GET lesson level 3', g.data?.level === 3, `level ${g.data?.level}`)
+    check('GET lesson level 3 = Intermediate 1', g.data?.level === 'Intermediate 1', `level ${g.data?.level}`)
   })
 
   // --- lists ---
@@ -273,6 +273,67 @@ async function main() {
     check('DELETE prefix -> 200', del.status === 200, `status ${del.status}`)
     const gone = await call('/srv/api/files/srvtest/x/a.bin')
     check('deleted file -> 404', gone.status === 404, `status ${gone.status}`)
+  })
+
+  // --- chunked upload (R2 multipart, files above the 100 MB request limit) ---
+  await group('uploads', async () => {
+    const init = await call('/srv/api/uploads/', { method: 'POST', json: { name: 'podcast.mp3', type: 'audio/mpeg' } })
+    check('POST uploads/ -> 200 with key and uploadId', init.status === 200 && /^[0-9a-f]{32}\.mp3$/.test(init.data?.key ?? '') && !!init.data?.uploadId, `status ${init.status}`)
+    const key = init.data?.key
+    const uploadId = init.data?.uploadId
+    if (!key || !uploadId) return
+
+    const part1 = new Uint8Array(5242880)
+    const part2 = new Uint8Array(1000)
+    for (let off = 0; off < part1.length; off += 65536) {
+      crypto.getRandomValues(part1.subarray(off, Math.min(off + 65536, part1.length)))
+    }
+    const putPart = (n, bytes) =>
+      fetch(`${BASE}/srv/api/uploads/${key}/${n}/?uploadId=${encodeURIComponent(uploadId)}`, { method: 'PUT', headers: AUTH, body: bytes })
+    const p1 = await putPart(1, part1)
+    const e1 = await p1.json().catch(() => null)
+    check('PUT uploads part 1 (5 MiB) -> 200', p1.status === 200 && e1?.part === 1 && !!e1?.etag, `status ${p1.status}`)
+    const p2 = await putPart(2, part2)
+    const e2 = await p2.json().catch(() => null)
+    check('PUT uploads part 2 (1000 bytes, last) -> 200', p2.status === 200 && e2?.part === 2 && !!e2?.etag, `status ${p2.status}`)
+
+    const badPart = await putPart(0, part2)
+    check('PUT uploads partNumber 0 -> 400', badPart.status === 400, `status ${badPart.status}`)
+    const badKey = await fetch(`${BASE}/srv/api/uploads/not-a-key/1/?uploadId=x`, { method: 'PUT', headers: AUTH, body: part2 })
+    check('PUT uploads malformed key -> 404', badKey.status === 404, `status ${badKey.status}`)
+    const noId = await fetch(`${BASE}/srv/api/uploads/${key}/1/`, { method: 'PUT', headers: AUTH, body: part2 })
+    check('PUT uploads without uploadId -> 400', noId.status === 400, `status ${noId.status}`)
+
+    const done = await call(`/srv/api/uploads/${key}/complete/`, {
+      method: 'POST',
+      json: { uploadId, parts: [{ part: 1, etag: e1?.etag }, { part: 2, etag: e2?.etag }] },
+    })
+    const total = part1.length + part2.length
+    check('POST uploads complete -> 200 with size', done.status === 200 && done.data?.key === key && done.data?.size === total, `status ${done.status} ${JSON.stringify(done.data)}`)
+
+    const imp = await call('/srv/api/v3/de/lessons/import/', {
+      method: 'POST',
+      json: { title: 'Upload', text: 'Eins. Zwei.', collection: state.courseId, audioKey: key },
+    })
+    check('import with audioKey -> 201', imp.status === 201, `status ${imp.status}`)
+    state.uploadLesson = imp.data?.id
+    const lg = await call(`/srv/api/v3/de/lessons/${state.uploadLesson}/`)
+    const aUrl = lg.data?.audioUrl
+    check('lesson from audioKey has audioUrl', typeof aUrl === 'string' && aUrl.includes('/srv/media/'), `audioUrl ${aUrl}`)
+    if (aUrl) {
+      const a = await mediaFetch(aUrl)
+      check('audioUrl -> 200 with uploaded length', a.status === 200 && a.buf?.length === total, `status ${a.status} len ${a.buf?.length}`)
+    }
+
+    const bad = await call('/srv/api/v3/de/lessons/import/', {
+      method: 'POST',
+      json: { title: 'Bad', text: 'Eins. Zwei.', collection: state.courseId, audioKey: '0'.repeat(32) + '.mp3' },
+    })
+    check('import with unknown audioKey -> 400', bad.status === 400, `status ${bad.status}`)
+
+    const abortInit = await call('/srv/api/uploads/', { method: 'POST', json: { name: 'x.ogg', type: 'audio/ogg' } })
+    const ab = await call(`/srv/api/uploads/${abortInit.data?.key}/?uploadId=${encodeURIComponent(abortInit.data?.uploadId ?? '')}`, { method: 'DELETE' })
+    check('DELETE uploads/{key}/ -> 204', ab.status === 204, `status ${ab.status}`)
   })
 
   // --- deletes ---
