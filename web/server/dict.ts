@@ -197,14 +197,23 @@ async function geminiText(env: Env, prompt: string, asJson: boolean): Promise<st
   const key = (env.GEMINI_API_KEY ?? '').trim()
   if (!key) return null
   lastGeminiError = ''
-  const generationConfig: Record<string, unknown> = { temperature: 0.2 }
+  // Little "thinking": flash answers short requests much faster (same as the apps, src/gemini.ts).
+  const generationConfig: Record<string, unknown> = { temperature: 0.2, thinkingConfig: { thinkingLevel: 'minimal' } }
   if (asJson) generationConfig.responseMimeType = 'application/json'
   try {
-    const res = await fetch(GEMINI_URL, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
-      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig }),
-    })
+    let res: Response | null = null
+    for (let attempt = 0; attempt < 2; attempt++) {
+      res = await fetch(GEMINI_URL, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig }),
+        signal: AbortSignal.timeout(25000),
+      })
+      // overloaded / rate limited: one more try after a short pause
+      if (res.status !== 429 && res.status < 500) break
+      if (attempt === 0) await new Promise((r) => setTimeout(r, 1500))
+    }
+    if (!res) return null
     if (!res.ok) {
       const err = (await res.json().catch(() => null)) as { error?: { message?: string } } | null
       lastGeminiError = `Gemini ${res.status} ${(err?.error?.message ?? '').slice(0, 200)}`.trim()
@@ -213,7 +222,8 @@ async function geminiText(env: Env, prompt: string, asJson: boolean): Promise<st
     const data = (await res.json()) as GeminiResponse
     const parts = data.candidates?.[0]?.content?.parts ?? []
     return parts.map((p) => p.text ?? '').join('')
-  } catch {
+  } catch (e) {
+    lastGeminiError = `Gemini: ${String(e).slice(0, 120)}`
     return null
   }
 }

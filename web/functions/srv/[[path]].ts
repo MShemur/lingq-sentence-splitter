@@ -6,10 +6,11 @@ import { mediaGet } from '../../server/media'
 import { courses } from '../../server/courses'
 import { lessons } from '../../server/lessons'
 import { dict } from '../../server/dict'
+import { files } from '../../server/files'
 
 type Handler = (req: Request, env: Env, path: string, url: URL) => Promise<Response | null>
 
-const handlers: Handler[] = [courses, lessons, dict]
+const handlers: Handler[] = [courses, lessons, dict, files]
 
 export const onRequest = async (ctx: { request: Request; env: Env }): Promise<Response> => {
   const { request, env } = ctx
