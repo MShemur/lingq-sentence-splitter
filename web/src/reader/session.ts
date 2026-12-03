@@ -1195,7 +1195,8 @@ export class ReaderSession {
     if (c) return c
     const p = (async () => {
       let h = await api.hints(this.lang, word, this.target)
-      if (!h.length && word !== word.toLowerCase()) h = await api.hints(this.lang, word.toLowerCase(), this.target)
+      // our server already looks words up in lowercase: a second request would only wait for its AI again
+      if (!h.length && word !== word.toLowerCase() && !api.isServer()) h = await api.hints(this.lang, word.toLowerCase(), this.target)
       return h
     })()
     this.hintsCache.set(word, p)

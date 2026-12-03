@@ -6,7 +6,6 @@ export interface Env {
   DB: D1Database
   MEDIA: R2Bucket
   SERVER_TOKEN: string
-  GEMINI_API_KEY?: string
 }
 
 // Our ids start here so they never collide with LingQ ids cached on the devices.
