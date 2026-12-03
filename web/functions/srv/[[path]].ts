@@ -22,6 +22,10 @@ export const onRequest = async (ctx: { request: Request; env: Env }): Promise<Re
       return await mediaGet(request, env, p.slice(7))
     }
 
+    // Setup problems get their own message (no secret values in it), so «Проверить» in the apps tells what is missing.
+    if (!(env.SERVER_TOKEN ?? '').trim()) return fail(503, 'На сервере не задан секрет SERVER_TOKEN (или сайт не пересобран).')
+    if (!env.DB) return fail(503, 'На сервере не подключена база D1 с именем DB.')
+    if (!env.MEDIA) return fail(503, 'На сервере не подключено хранилище R2 с именем MEDIA.')
     if (!authOk(request, env)) return fail(401, 'Invalid token.')
 
     await ensureSchema(env)

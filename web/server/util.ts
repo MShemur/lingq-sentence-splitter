@@ -34,9 +34,10 @@ function safeEqual(a: string, b: string): boolean {
 }
 
 export function authOk(req: Request, env: Env): boolean {
-  if (!env.SERVER_TOKEN) return false
-  const header = req.headers.get('Authorization') ?? ''
-  return safeEqual(header, `Token ${env.SERVER_TOKEN}`)
+  const token = (env.SERVER_TOKEN ?? '').trim() // a pasted secret may carry a space or line break
+  if (!token) return false
+  const header = (req.headers.get('Authorization') ?? '').trim()
+  return safeEqual(header, `Token ${token}`)
 }
 
 export async function readBody(req: Request): Promise<Record<string, unknown>> {
