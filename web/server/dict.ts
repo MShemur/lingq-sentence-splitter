@@ -198,20 +198,32 @@ async function geminiText(env: Env, prompt: string, asJson: boolean): Promise<st
   if (!key) return null
   lastGeminiError = ''
   // Little "thinking": flash answers short requests much faster (same as the apps, src/gemini.ts).
-  const generationConfig: Record<string, unknown> = { temperature: 0.2, thinkingConfig: { thinkingLevel: 'minimal' } }
+  // 'minimal' is refused by gemini-3.8-flash; without any level it thinks long (timeouts seen), so 'low'.
+  const generationConfig: Record<string, unknown> = { temperature: 0.2, thinkingConfig: { thinkingLevel: 'low' } }
   if (asJson) generationConfig.responseMimeType = 'application/json'
   try {
     let res: Response | null = null
-    for (let attempt = 0; attempt < 2; attempt++) {
+    let retried = false
+    for (let attempt = 0; attempt < 3; attempt++) {
       res = await fetch(GEMINI_URL, {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
         body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig }),
         signal: AbortSignal.timeout(25000),
       })
+      if (res.ok) break
+      if (res.status === 400 && generationConfig.thinkingConfig) {
+        // a model that does not know the thinking option: try once without it
+        const err = (await res.clone().json().catch(() => null)) as { error?: { message?: string } } | null
+        if (/hink/i.test(err?.error?.message ?? '')) { delete generationConfig.thinkingConfig; continue }
+      }
       // overloaded / rate limited: one more try after a short pause
-      if (res.status !== 429 && res.status < 500) break
-      if (attempt === 0) await new Promise((r) => setTimeout(r, 1500))
+      if ((res.status === 429 || res.status >= 500) && !retried) {
+        retried = true
+        await new Promise((r) => setTimeout(r, 1500))
+        continue
+      }
+      break
     }
     if (!res) return null
     if (!res.ok) {
