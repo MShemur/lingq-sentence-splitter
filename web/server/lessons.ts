@@ -16,7 +16,16 @@ const METHOD_NOT_ALLOWED = 'Method not allowed.'
 const isBlob = (v: unknown): v is Blob => typeof Blob !== 'undefined' && v instanceof Blob
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
+// LingQ names its levels ('Advanced 1'); CEFR names (B2) are accepted too. Index + 1 = our level 1..6.
+const LEVEL_NAMES = ['beginner 1', 'beginner 2', 'intermediate 1', 'intermediate 2', 'advanced 1', 'advanced 2']
+const CEFR_NAMES = ['a1', 'a2', 'b1', 'b2', 'c1', 'c2']
+
 function parseLevel(v: unknown): number | null {
+  if (typeof v === 'string' && !/^\s*\d+\s*$/.test(v)) {
+    const t = v.trim().toLowerCase()
+    const i = LEVEL_NAMES.indexOf(t) >= 0 ? LEVEL_NAMES.indexOf(t) : CEFR_NAMES.indexOf(t)
+    return i >= 0 ? i + 1 : null
+  }
   const n = num(v, NaN)
   return Number.isInteger(n) && n >= 1 && n <= 6 ? n : null
 }
@@ -180,8 +189,8 @@ async function importLesson(req: Request, env: Env, lang: string): Promise<Respo
   }
   if (paras.length === 0) return fail(400, 'Empty text.')
 
-  const level = body.level === undefined ? 1 : parseLevel(body.level)
-  if (level === null) return fail(400, 'level must be 1..6.')
+  // an import never fails over the level: an unknown or empty one becomes 1
+  const level = parseLevel(body.level) ?? 1
   const duration = Math.max(0, Math.round(num(body.duration, 0)))
   const wordCount = wordCountOf(paras.filter(isObj) as unknown as Para[])
 
