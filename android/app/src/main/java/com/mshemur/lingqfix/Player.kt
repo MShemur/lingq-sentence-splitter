@@ -111,7 +111,7 @@ fun PlayerScreen(state: AppState) {
     val attach = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.GetContent(),
     ) { uri -> if (uri != null) s.attachAudio(uri) }
-    LaunchedEffect(s) { if (s.paragraphs == null && s.error == null) s.load() }
+    LaunchedEffect(s) { if (s.paragraphs == null && s.error == null && !s.loadStarted) s.load() }
     LaunchedEffect(s) {
         snapshotFlow { if (AudioEngine.key == s.audioKey) AudioEngine.position else -1L }
             .collect { ms -> s.trackAudio(if (ms < 0) null else s.sentenceAt(ms)) }

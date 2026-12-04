@@ -6,6 +6,17 @@ the other platform checks this file at the start, ports the change, and moves th
 Platform-specific things (APK updates, iPad gestures) are not listed.
 
 ## To do on web
+- user request 04.12.2026 -> android v1.178 (Audio.kt AudioBar, Queue.kt, Podcasts.kt, PodPlayer.kt): player redesign
+  "variant 3" (mock-ups: https://claude.ai/artifact/1wqq76WUQBBhUeM74UKieL). Time line from variant 5: a 36 px pill,
+  played part lighter, elapsed left and "−remaining" right inside, tap / drag seeks. Big row: 10 s back, 80 px round
+  play (onSurface colour), 30 s forward; no previous / next sentence buttons. Small row of outlined pills: speed,
+  «Повтор» (filled while a loop runs), «Очередь · N». Podcast play queue + history (prefs "podqueue": queue = episodes,
+  history = {ep, dur, done, at}, max 40, newest first): an episode started moves to the top of the history; when one
+  ends (not a loop) it is marked heard and the next queued one plays (without switching tab). Sheet: tab «Очередь»
+  (now playing, «Дальше» with ↑ / ✕ / «Очистить», «Недослушано» = started, not heard, > 30 s left) and tab «История»
+  (tap = play from where it stopped, a heard one from the start; queue icon toggles). Episode list: a queue icon per
+  row toggles it in the queue. Port to the web player and podcasts.
+
 - note 20261128-100010-android -> android v1.170: player text window (3 lines) can be dragged up/down to browse sentences without expanding, tap on a browsed one plays from there, back after 5 s (Player.kt TextWindow); text expand/collapse grows from the bottom, full player slides up from / down to the bottom, mini player slides in. Port to web Player text window + transitions.
 
 - note 20261127-054348-android -> android v1.162 (Player.kt PodNoText, Podcasts.kt, PodPlayer.kt rememberCoverTint /

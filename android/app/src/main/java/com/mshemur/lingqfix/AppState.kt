@@ -617,6 +617,7 @@ class AppState(val ctx: Context) {
         scope.launch(Dispatchers.IO) { AudioCache.purgeOld(ctx) }
         AudioEngine.onListen = { k, t, i, u -> onListen(k, t, i, u) }
         AudioEngine.onDuration = { k, ms -> onDuration(k, ms) }
+        AudioEngine.onEnded = { k -> PlayQueue.ended(this, k) }
     }
 
     fun loadRecent() {

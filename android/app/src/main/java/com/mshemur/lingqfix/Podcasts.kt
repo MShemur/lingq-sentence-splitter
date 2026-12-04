@@ -34,6 +34,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
@@ -889,6 +890,15 @@ private fun FeedBody(s: PodcastSession, p: Podcast) {
                                     .padding(horizontal = 6.dp, vertical = 1.dp),
                             ) { Text("AI", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer) }
                         }
+                    }
+                    // to the play queue / out of it (not the one in the player)
+                    PlayQueue.ensure(s.app.ctx)
+                    val queued = k.isNotEmpty() && PlayQueue.has(k)
+                    if (!on) IconButton(onClick = { PlayQueue.toggle(s.app.ctx, Pod.of(ep, p)) }, modifier = Modifier.size(44.dp)) {
+                        Icon(
+                            AppIcons.Queue, contentDescription = if (queued) "Убрать из очереди" else "В очередь",
+                            tint = if (queued) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                     if (sounding) FilledIconButton(
                         onClick = { podToggle(s.app, Pod.of(ep, p)) }, modifier = Modifier.padding(start = 8.dp).size(44.dp),

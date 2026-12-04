@@ -126,15 +126,19 @@ object Pod {
      * Starts the episode from its saved place in the normal player tab (the same player as for lessons).
      * A new episode gets its own session: it loads and plays when the player screen shows it (autoPlay).
      */
-    fun play(app: AppState, ep: PodEpisode) {
+    fun play(app: AppState, ep: PodEpisode, switch: Boolean = true) {
+        PlayQueue.started(app.ctx, ep)
         show(app.ctx, ep)
         val cur = app.player
         if (cur != null && cur.audioKey == ep.key) {
             if (AudioEngine.key != ep.key || !AudioEngine.playing) cur.togglePlay()
         } else {
-            app.player = podSession(app, ep).apply { sentenceAtBottom = true; autoPlay = true }
+            val s = podSession(app, ep).apply { sentenceAtBottom = true; autoPlay = true }
+            app.player = s
+            // without the player tab (the queue goes on in the background) the session loads and plays here
+            if (!switch) { s.loadStarted = true; s.load() }
         }
-        app.switchTab(Screen.Player)
+        if (switch) app.switchTab(Screen.Player)
     }
 
     /** Makes [ep] the episode in the player (transcript loaded when it changes) and remembers it for a restart. */

@@ -62,6 +62,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -89,6 +92,8 @@ object AudioEngine {
     var onListen: ((String, String, String, String) -> Unit)? = null
     /** Length of the audio of this key became known, ms. */
     var onDuration: ((String, Long) -> Unit)? = null
+    /** The audio of this key played to its end (not a loop): the podcast queue goes on. */
+    var onEnded: ((String) -> Unit)? = null
 
     /** Called when the queue moves on to the lesson with this key. */
     var onTrack: ((String) -> Unit)? = null
@@ -197,6 +202,7 @@ object AudioEngine {
                 if (state == Player.STATE_ENDED) {
                     position = p.currentPosition; AppLog.add("audio", "Конец аудио")
                     if (looping) { repeats++; p.seekTo(loopA); p.play() }     // the loop reached the very end
+                    else key?.let { k -> main.post { onEnded?.invoke(k) } }
                 }
             }
 
@@ -484,19 +490,45 @@ fun AudioBar(s: ReaderSession) {
     var speedMenu by remember { mutableStateOf(false) }
     if (speedMenu) SpeedSheet { speedMenu = false }
     var loopSheet by remember { mutableStateOf(false) }
-    val digits = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 2.dp) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(fmtTime(drag?.let { (it * dur).toLong() } ?: pos), style = digits, modifier = Modifier.width(48.dp))
-                Slider(
-                    value = drag ?: if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f,
-                    onValueChange = { drag = it },
-                    onValueChangeFinished = { drag?.let { AudioEngine.seekTo((it * dur).toLong()) }; drag = null },
-                    enabled = mine && dur > 0,
-                    modifier = Modifier.weight(1f).height(32.dp),
+    var queueSheet by remember { mutableStateOf(false) }
+    val digits = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
+    Surface(color = androidx.compose.ui.graphics.Color.Transparent) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+            // the time line: a thick pill, the played part lighter, elapsed / remaining inside; tap or drag = seek
+            val frac = drag ?: if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f
+            val can = mine && dur > 0
+            val canNow by androidx.compose.runtime.rememberUpdatedState(can)
+            val durNow by androidx.compose.runtime.rememberUpdatedState(dur)
+            Box(
+                Modifier.fillMaxWidth().height(36.dp).clip(RoundedCornerShape(50))
+                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f))
+                    .pointerInput(Unit) {
+                        detectTapGestures { o -> if (canNow) AudioEngine.seekTo(((o.x / size.width).coerceIn(0f, 1f) * durNow).toLong()) }
+                    }
+                    .pointerInput(Unit) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { o -> if (canNow) drag = (o.x / size.width).coerceIn(0f, 1f) },
+                            onDragEnd = { drag?.let { AudioEngine.seekTo((it * durNow).toLong()) }; drag = null },
+                            onDragCancel = { drag = null },
+                            onHorizontalDrag = { ch, _ -> if (canNow) { ch.consume(); drag = (ch.position.x / size.width).coerceIn(0f, 1f) } },
+                        )
+                    },
+            ) {
+                Box(
+                    Modifier.fillMaxWidth(frac).height(36.dp)
+                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = if (drag != null) 0.30f else 0.20f)),
                 )
-                Text(if (dur > 0) fmtTime(dur) else "–:––", style = digits, modifier = Modifier.width(48.dp).padding(start = 6.dp))
+                Row(
+                    Modifier.fillMaxWidth().height(36.dp).padding(horizontal = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val at = drag?.let { (it * dur).toLong() } ?: pos
+                    Text(fmtTime(at), style = digits)
+                    Text(
+                        if (dur > 0) "−" + fmtTime((dur - at).coerceAtLeast(0)) else "–:––", style = digits,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             // a running loop: a pill (tap = the loop sheet, x = stop at once)
             if (mine && AudioEngine.looping) Surface(
@@ -533,26 +565,85 @@ fun AudioBar(s: ReaderSession) {
             if (mine) AudioEngine.error?.let {
                 Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.align(Alignment.CenterHorizontally))
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { speedMenu = true }) { Text("${fmtSpeed(AudioEngine.speed)}×") }
-                IconButton(onClick = { s.prevSentence() }, enabled = mine) { Icon(AppIcons.SkipPrevious, contentDescription = "Предыдущее предложение") }
-                IconButton(onClick = { AudioEngine.seekBy(-5000) }, enabled = mine) { Icon(AppIcons.Replay, contentDescription = "Назад на 5 секунд") }
-                FilledIconButton(onClick = { s.togglePlay() }, modifier = Modifier.size(52.dp)) {
-                    Icon(
-                        if (mine && AudioEngine.playing) AppIcons.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = if (mine && AudioEngine.playing) "Пауза" else "Слушать", modifier = Modifier.size(30.dp),
-                    )
+            // big row: 10 s back, play / pause, 30 s forward (like Snipd)
+            Row(
+                Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(32.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SeekButton(back = true, enabled = mine) { AudioEngine.seekBy(-10_000) }
+                val playing = mine && AudioEngine.playing
+                Surface(
+                    onClick = { s.togglePlay() }, shape = androidx.compose.foundation.shape.CircleShape,
+                    color = MaterialTheme.colorScheme.onSurface, contentColor = MaterialTheme.colorScheme.surface,
+                    shadowElevation = 6.dp, modifier = Modifier.size(80.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            if (playing) AppIcons.Pause else Icons.Filled.PlayArrow,
+                            contentDescription = if (playing) "Пауза" else "Слушать", modifier = Modifier.size(40.dp),
+                        )
+                    }
                 }
-                IconButton(onClick = { AudioEngine.seekBy(5000) }, enabled = mine) { Icon(AppIcons.Forward, contentDescription = "Вперёд на 5 секунд") }
-                IconButton(onClick = { s.nextSentence() }, enabled = mine) { Icon(AppIcons.SkipNext, contentDescription = "Следующее предложение") }
-                IconButton(
-                    onClick = { loopSheet = true }, enabled = mine,
-                    colors = if (mine && AudioEngine.looping) IconButtonDefaults.filledTonalIconButtonColors() else IconButtonDefaults.iconButtonColors(),
-                ) { Icon(AppIcons.Repeat, contentDescription = "Повтор участка") }
+                SeekButton(back = false, enabled = mine) { AudioEngine.seekBy(30_000) }
+            }
+            // small row: speed, loop, queue / history
+            Row(
+                Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 6.dp), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PillButton(onClick = { speedMenu = true }) {
+                    Text("${fmtSpeed(AudioEngine.speed)}×", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                }
+                PillButton(onClick = { loopSheet = true }, enabled = mine, on = mine && AudioEngine.looping) {
+                    Icon(AppIcons.Repeat, contentDescription = null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Повтор")
+                }
+                PillButton(onClick = { queueSheet = true }) {
+                    Icon(AppIcons.Queue, contentDescription = null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    val n = PlayQueue.items.size
+                    Text(if (n > 0) "Очередь · $n" else "Очередь")
+                }
             }
         }
     }
     if (loopSheet) LoopSheet(s) { loopSheet = false }
+    if (queueSheet) QueueSheet(s.app) { queueSheet = false }
+}
+
+/** Round seek button: the circular arrow with the seconds inside (10 back / 30 forward). */
+@Composable
+private fun SeekButton(back: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(64.dp)) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                if (back) AppIcons.Replay else AppIcons.Forward,
+                contentDescription = if (back) "Назад на 10 секунд" else "Вперёд на 30 секунд", modifier = Modifier.size(46.dp),
+            )
+            Text(
+                if (back) "10" else "30", Modifier.padding(top = 5.dp),
+                fontSize = androidx.compose.ui.unit.TextUnit(10f, androidx.compose.ui.unit.TextUnitType.Sp),
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            )
+        }
+    }
+}
+
+/** Outlined pill under the big buttons (speed, loop, queue); [on] fills it (a running loop). */
+@Composable
+private fun PillButton(onClick: () -> Unit, enabled: Boolean = true, on: Boolean = false, content: @Composable () -> Unit) {
+    Surface(
+        onClick = onClick, enabled = enabled, shape = RoundedCornerShape(50),
+        color = if (on) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent,
+        contentColor = if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+        border = if (on) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = Modifier.height(40.dp).alpha(if (enabled) 1f else 0.5f),
+    ) {
+        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalTextStyle provides MaterialTheme.typography.labelLarge) { content() }
+        }
+    }
 }
 
 private fun fmtSpeed(v: Float) = if (v == v.toInt().toFloat()) "${v.toInt()}.0" else "%.2f".format(v).replace(",", ".").trimEnd('0')

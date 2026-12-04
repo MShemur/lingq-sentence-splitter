@@ -1113,7 +1113,8 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
                     }
                 }
                 jump?.let { id -> page = sentences.indexOfFirst { it.id == id }.coerceAtLeast(0) }
-                if (autoPlay && audioUrl != null) { autoPlay = false; togglePlay() }
+                // already playing (started from the list while the transcript loaded): do not pause it
+                if (autoPlay && audioUrl != null) { autoPlay = false; if (!(AudioEngine.key == audioKey && AudioEngine.playing)) togglePlay() }
                 ok = true
             } catch (e: Throwable) {
                 AppLog.error("reader", "Подкаст ${ep.key} не открылся", e)
@@ -1810,6 +1811,8 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
     var bottomSent by mutableStateOf<Int?>(null)
     /** Start playing as soon as the lesson (and its audio) is loaded. */
     var autoPlay = false
+    /** load() was already started outside the player screen (the next episode of the queue in the background). */
+    var loadStarted = false
 
     // --- editing a sentence (saved to the lesson on LingQ) ---
 
