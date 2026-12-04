@@ -16,6 +16,12 @@ Platform-specific things (APK updates, iPad gestures) are not listed.
   (now playing, «Дальше» with ↑ / ✕ / «Очистить», «Недослушано» = started, not heard, > 30 s left) and tab «История»
   (tap = play from where it stopped, a heard one from the start; queue icon toggles). Episode list: a queue icon per
   row toggles it in the queue. Port to the web player and podcasts.
+  Changed in android v1.179 (Ui.kt, Player.kt, Podcasts.kt, Queue.kt): no «Недослушано» section: the episode playing
+  when another one is started (not heard to the end: > 5 s played, > 30 s left) goes first in the queue. A tap on an
+  episode in a feed opens a menu «Слушать» / «Добавить в очередь» (a small queue mark on queued rows). A feed with more
+  than 3 episodes has a search field (by title). The player tab with a lesson / episode takes the whole screen: no title
+  bar, no bottom tabs, a «Свернуть» button (chevron down, top left) goes back and the tabs + mini player show again.
+  Bottom tabs compact (56 dp: icon in a small pill, small label).
 
 - note 20261128-100010-android -> android v1.170: player text window (3 lines) can be dragged up/down to browse sentences without expanding, tap on a browsed one plays from there, back after 5 s (Player.kt TextWindow); text expand/collapse grows from the bottom, full player slides up from / down to the bottom, mini player slides in. Port to web Player text window + transitions.
 
@@ -62,6 +68,8 @@ Platform-specific things (APK updates, iPad gestures) are not listed.
   importer/session.ts (picsOf, bookPics.save), reader/session.ts (pics), reader/Reader.tsx (Pics, PicViewer), styles.css.
 ## Done
 
+- web v1.105 + android v1.179 + server (2026-12-04): free cover photo for lessons (server `lessons/{id}/cover/`, AI
+  search words, after import and menu «Найти обложку»), done on both.
 - web v1.99-1.103 + android v1.172-175 (2026-12-03): server without Gemini; big audio in 50 MB parts; storage clean-up;
   no LingQ wording in server mode (both); Snipd links always play (android only, web has no Snipd); Android tablet layout
   ported from the iPad web reader (docked panel, 820 dp column, two-page spread). Nothing left to port.

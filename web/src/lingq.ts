@@ -147,6 +147,17 @@ export async function setLevel(lang: string, id: number, level: number) {
   await call('PATCH', `/api/v3/${lang}/lessons/${id}/`, { level })
 }
 
+/** Own server: a free photo for [query] becomes the lesson's picture; returns its address, null = no photo found. */
+export async function autoCover(lang: string, id: number, query: string): Promise<string | null> {
+  try {
+    const d = await call('POST', `/api/v3/${lang}/lessons/${id}/cover/`, { query })
+    return image(d?.imageUrl) || null
+  } catch (e) {
+    if ((e as ApiError).status === 404) return null
+    throw e
+  }
+}
+
 export const CEFR = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2']
 export const LINGQ_LEVELS = ['Beginner 1', 'Beginner 2', 'Intermediate 1', 'Intermediate 2', 'Advanced 1', 'Advanced 2']
 export const levelName = (n: number) => `${CEFR[n - 1] ?? '?'} · ${LINGQ_LEVELS[n - 1] ?? ''}`

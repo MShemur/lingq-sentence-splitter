@@ -20,6 +20,14 @@ import { align, fromSegments, matchText, sttKeyFor, sttModel, sttProvider, trans
 import { go } from '../app'
 import { log } from '../applog'
 
+/** Own server: the AI names the lesson's topic, the server puts a free photo on it. Returns true when a photo was set. */
+export async function makeCover(l: string, id: number, title: string, text: string): Promise<boolean> {
+  const q = (await gemini.coverWords(l, title, text)) || title
+  const url = await api.autoCover(l, id, q)
+  log('import', `Урок ${id}: обложка «${q}» ${url ? '✓' : 'не найдена'}`)
+  return !!url
+}
+
 /** An audio file waiting for the choice of its part. */
 export interface AudioPick { file: Blob; name: string; durationMs: number; mp3: Mp3 | null; transcript: TSeg[] | null
   /** The podcast's own text without times, if any. */
@@ -681,8 +689,16 @@ export class ImportSession {
               }
             }
             const lv = wantLevel ? await this.setLevel(l, id, text) : ''
+            let cv = ''
+            if (wantLevel && api.isServer()) {
+              try { cv = (await makeCover(l, id, title, text)) ? ' · обложка' : ' · обложка не найдена' }
+              catch (e) {
+                log('import', `Обложка урока ${id} ✗ ${(e as Error).message}`)
+                cv = ' · обложка не найдена'
+              }
+            }
             const fx = this.autoFix.value ? (r ? `✅ исправлено ${r.changes.length}` : '✅ в порядке') : '✅'
-            this.line(base + i, `${fx}${au}${lv} · ${title}`)
+            this.line(base + i, `${fx}${au}${lv}${cv} · ${title}`)
           } catch (e) {
             failed++; this.line(base + i, `❌ ${(e as Error).message} · ${title}`)
           } finally { release(); step() }

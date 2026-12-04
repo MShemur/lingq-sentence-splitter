@@ -109,10 +109,24 @@ object PlayQueue {
 
     fun clear(ctx: Context) { items.clear(); save(ctx) }
 
-    /** [ep] became the episode in the player: out of the queue, to the top of the history (the previous one keeps its length). */
+    /**
+     * [ep] became the episode in the player: out of the queue, to the top of the history. The episode that played
+     * before it, not heard to the end, goes first in the queue (one list: what is to be listened to next).
+     */
     fun started(ctx: Context, ep: PodEpisode) {
         ensure(ctx)
-        AudioEngine.key?.takeIf { isPodKey(it) && it != ep.key && AudioEngine.duration > 0 }?.let { setDur(it, AudioEngine.duration) }
+        val prev = AudioEngine.key?.takeIf { isPodKey(it) && it != ep.key }
+        if (prev != null) {
+            val dur = AudioEngine.duration
+            if (dur > 0) setDur(prev, dur)
+            val pos = AudioEngine.position
+            val left = if (dur > 0) dur - pos else Long.MAX_VALUE
+            val pe = history.firstOrNull { it.key() == prev }?.ep
+            if (pe != null && pos > 5_000 && left > 30_000) {
+                items.removeAll { it.key == prev }
+                items.add(0, pe)
+            }
+        }
         items.removeAll { it.key == ep.key }
         val old = history.firstOrNull { it.key() == ep.key }
         // heard to the end: this time from the beginning
@@ -198,7 +212,7 @@ fun QueueSheet(app: AppState, onClose: () -> Unit) {
                 }
                 if (PlayQueue.items.isEmpty()) item {
                     Text(
-                        "Очередь пуста. Добавить выпуск: значок очереди рядом с выпуском в списке подкаста.",
+                        "Очередь пуста. Добавить выпуск: нажмите на него в списке подкаста → «Добавить в очередь». Выпуск, который вы не дослушали и сменили на другой, встаёт сюда сам.",
                         Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -214,11 +228,6 @@ fun QueueSheet(app: AppState, onClose: () -> Unit) {
                         }
                         IconButton(onClick = { PlayQueue.remove(ctx, ep.key) }) { Icon(Icons.Filled.Close, contentDescription = "Убрать из очереди") }
                     }
-                }
-                val open = PlayQueue.history.filter { it.ep.key != nowKey && !PlayQueue.has(it.ep.key) && PlayQueue.unfinished(ctx, it) }
-                if (open.isNotEmpty()) {
-                    item { QueueHeader("НЕДОСЛУШАНО") }
-                    items(open, key = { "o" + it.ep.key }) { e -> HistoryRow(app, ctx, e, onClose) }
                 }
             } else {
                 val list = PlayQueue.history.filter { it.ep.key != nowKey }

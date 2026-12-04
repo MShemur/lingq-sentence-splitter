@@ -48,6 +48,9 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -807,6 +810,13 @@ private fun FeedBody(s: PodcastSession, p: Podcast) {
         value = withContext(Dispatchers.IO) { keys.filter { Pod.loadTranscript(ctx, it) != null }.toSet() }
     }
     val playing = Pod.now.value?.key
+    // search in the episodes of this podcast (by title)
+    var find by androidx.compose.runtime.saveable.rememberSaveable(p.feed) { mutableStateOf("") }
+    val shown = remember(eps, find) {
+        val all = eps.orEmpty()
+        all.indices.filter { find.isBlank() || all[it].title.contains(find.trim(), ignoreCase = true) }
+    }
+    PlayQueue.ensure(ctx)
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             // the cover's colour fades into the page; the cover big with a shadow, the title, the author, the subscribe pill
@@ -855,8 +865,21 @@ private fun FeedBody(s: PodcastSession, p: Podcast) {
                 Text("Загружаю выпуски…", Modifier.padding(start = 10.dp))
             }
         }
+        if (eps != null && eps.size > 3) item {
+            OutlinedTextField(
+                find, { find = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                singleLine = true, shape = RoundedCornerShape(50),
+                placeholder = { Text("Поиск по выпускам") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = { ClearButton(find) { find = "" } },
+            )
+        }
+        if (eps != null && find.isNotBlank() && shown.isEmpty()) item {
+            Text("Ничего не найдено", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         if (eps != null) {
-            itemsIndexed(eps, key = { _, ep -> ep.audio }) { i, ep ->
+            items(shown, key = { j -> eps[j].audio }) { i ->
+                val ep = eps[i]
                 val k = keys.getOrElse(i) { "" }
                 val on = k.isNotEmpty() && k == playing
                 // sounding now = this episode is the one in the player and the audio runs
@@ -864,10 +887,26 @@ private fun FeedBody(s: PodcastSession, p: Podcast) {
                 val isNew = ep.date > s.seenBefore
                 val date = fmtDate(ep.date).uppercase()
                 val dur = fmtDur(ep.duration)
+                // a tap opens a menu: listen / to the queue
+                var menu by remember { mutableStateOf(false) }
+                val queued = k.isNotEmpty() && PlayQueue.has(k)
+                Box {
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Слушать") },
+                        leadingIcon = { Icon(Icons.Filled.PlayArrow, contentDescription = null) },
+                        onClick = { menu = false; Pod.play(s.app, Pod.of(ep, p)) },
+                    )
+                    if (!on) DropdownMenuItem(
+                        text = { Text(if (queued) "Убрать из очереди" else "Добавить в очередь") },
+                        leadingIcon = { Icon(AppIcons.Queue, contentDescription = null) },
+                        onClick = { menu = false; PlayQueue.toggle(ctx, Pod.of(ep, p)) },
+                    )
+                }
                 Row(
                     Modifier.fillMaxWidth()
                         .background(if (on) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else Color.Transparent)
-                        .clickable { Pod.play(s.app, Pod.of(ep, p)) }
+                        .clickable { menu = true }
                         .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -891,21 +930,18 @@ private fun FeedBody(s: PodcastSession, p: Podcast) {
                             ) { Text("AI", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer) }
                         }
                     }
-                    // to the play queue / out of it (not the one in the player)
-                    PlayQueue.ensure(s.app.ctx)
-                    val queued = k.isNotEmpty() && PlayQueue.has(k)
-                    if (!on) IconButton(onClick = { PlayQueue.toggle(s.app.ctx, Pod.of(ep, p)) }, modifier = Modifier.size(44.dp)) {
-                        Icon(
-                            AppIcons.Queue, contentDescription = if (queued) "Убрать из очереди" else "В очередь",
-                            tint = if (queued) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    // in the play queue: a small mark
+                    if (queued && !on) Icon(
+                        AppIcons.Queue, contentDescription = "В очереди", tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
                     if (sounding) FilledIconButton(
                         onClick = { podToggle(s.app, Pod.of(ep, p)) }, modifier = Modifier.padding(start = 8.dp).size(44.dp),
                     ) { Icon(AppIcons.Pause, contentDescription = "Пауза") }
                     else FilledTonalIconButton(
                         onClick = { podToggle(s.app, Pod.of(ep, p)) }, modifier = Modifier.padding(start = 8.dp).size(44.dp),
                     ) { Icon(Icons.Filled.PlayArrow, contentDescription = "Слушать") }
+                }
                 }
                 HorizontalDivider()
             }

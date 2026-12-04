@@ -9,6 +9,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -176,6 +179,8 @@ fun App(state: AppState) {
                 if (screen is Screen.Reader) {
                     if (!book) ReaderTopBar(state, screen.session)
                     else ReaderTopBar(state, screen.session, insets = androidx.compose.foundation.layout.WindowInsets(0))
+                } else if (screen == Screen.Player && state.player != null) {
+                    // the player takes the whole screen (like Snipd): its own «свернуть» at the top left, no title bar
                 } else TopAppBar(
                     title = { Text(titleOf(state, screen), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     navigationIcon = {
@@ -203,7 +208,7 @@ fun App(state: AppState) {
             bottomBar = {
                 when (screen) {
                     is Screen.Reader -> if (!book) ReaderBottomBar(screen.session) else Unit
-                    Screen.Player -> MainTabs(state, screen)
+                    Screen.Player -> if (state.player == null) MainTabs(state, screen) else Unit
                     Screen.ReaderCourses -> Column { MiniPlayer(state); MainTabs(state, screen) }
                     is Screen.Podcasts -> if (state.stack.size == 1) Column { MiniPlayer(state); MainTabs(state, screen) } else MiniPlayer(state)
                     is Screen.Chat, is Screen.Import -> {}
@@ -326,22 +331,43 @@ fun App(state: AppState) {
       }
 }
 
-/** Bottom tabs of the main screen: library, player, podcasts (subscriptions; an episode goes to LingQ from there). */
+/**
+ * Bottom tabs of the main screen: library, player, podcasts. Compact (56 dp instead of Material's 80 dp): the icon in
+ * a small pill when chosen, a small label under it.
+ */
 @Composable
 private fun MainTabs(state: AppState, screen: Screen) {
-    NavigationBar {
-        NavigationBarItem(
-            selected = screen == Screen.ReaderCourses, onClick = { state.switchTab(Screen.ReaderCourses, fromTab = true) },
-            icon = { Icon(Icons.Filled.Home, contentDescription = null) }, label = { Text("Библиотека") },
-        )
-        NavigationBarItem(
-            selected = screen == Screen.Player, onClick = { state.switchTab(Screen.Player, fromTab = true) },
-            icon = { Icon(AppIcons.Headphones, contentDescription = null) }, label = { Text("Плеер") },
-        )
-        NavigationBarItem(
-            selected = screen is Screen.Podcasts && state.stack.size == 1,
-            onClick = { if (!(screen is Screen.Podcasts && state.stack.size == 1)) state.switchTab(Screen.Podcasts(state.podcastTab()), fromTab = true) },
-            icon = { Icon(AppIcons.Podcasts, contentDescription = null) }, label = { Text("Подкасты") },
+    val pods = screen is Screen.Podcasts && state.stack.size == 1
+    androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().height(56.dp)) {
+            TabItem(screen == Screen.ReaderCourses, Icons.Filled.Home, "Библиотека") { state.switchTab(Screen.ReaderCourses, fromTab = true) }
+            TabItem(screen == Screen.Player, AppIcons.Headphones, "Плеер") { state.switchTab(Screen.Player, fromTab = true) }
+            TabItem(pods, AppIcons.Podcasts, "Подкасты") { if (!pods) state.switchTab(Screen.Podcasts(state.podcastTab()), fromTab = true) }
+        }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.TabItem(
+    selected: Boolean, icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit,
+) {
+    Column(
+        Modifier.weight(1f).fillMaxHeight().clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        Box(
+            Modifier.size(width = 52.dp, height = 26.dp).clip(RoundedCornerShape(50))
+                .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                icon, contentDescription = null, modifier = Modifier.size(20.dp),
+                tint = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Text(
+            label, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 2.dp),
+            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

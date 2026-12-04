@@ -4,11 +4,13 @@ import { fail, json, nowIso, num, readBody, str } from './util'
 import { KEY_RE, deleteMedia, mediaUrl, putMedia } from './media'
 import { lessonJson, type LessonRow } from './shape'
 import { textToParagraphs, wordCountOf, type Para } from './split'
+import { findPhoto } from './cover'
 
 const LESSON_RE = /^\/api\/v3\/([^/]+)\/lessons\/(\d+)\/?$/
 const EDITOR_RE = /^\/api\/v3\/([^/]+)\/lessons\/(\d+)\/editor\/?$/
 const TRANSLATION_RE = /^\/api\/v3\/([^/]+)\/lessons\/(\d+)\/translation\/?$/
 const IMPORT_RE = /^\/api\/v3\/([^/]+)\/lessons\/import\/?$/
+const COVER_RE = /^\/api\/v3\/([^/]+)\/lessons\/(\d+)\/cover\/?$/
 
 const MAX_TITLE = 250
 const METHOD_NOT_ALLOWED = 'Method not allowed.'
@@ -166,6 +168,24 @@ async function patchLesson(req: Request, env: Env, lang: string, id: number): Pr
   return lessonResponse(req, env, lang, (await loadLesson(env, lang, id)) ?? row)
 }
 
+/**
+ * POST lessons/{id}/cover/ {query}: a free photo for these search words (English, from the app's AI) becomes the
+ * lesson's picture; the old one is deleted. 404 when nothing is found.
+ */
+async function autoCover(req: Request, env: Env, lang: string, id: number): Promise<Response> {
+  const row = await loadLesson(env, lang, id)
+  if (!row) return fail(404, 'Not found.')
+  const body = await readBody(req)
+  const query = str(body.query).replace(/\s+/g, ' ').trim().slice(0, 80)
+  if (!query) return fail(400, 'query is required.')
+  const photo = await findPhoto(query)
+  if (!photo) return fail(404, 'No photo found.')
+  const key = await putMedia(env, photo.data, photo.type)
+  await env.DB.prepare('UPDATE lessons SET image_key = ? WHERE id = ? AND lang = ?').bind(key, id, lang).run()
+  await deleteMedia(env, row.image_key)
+  return lessonResponse(req, env, lang, { ...row, image_key: key })
+}
+
 async function deleteLesson(env: Env, lang: string, id: number): Promise<Response> {
   const row = await loadLesson(env, lang, id)
   if (!row) return fail(404, 'Not found.')
@@ -252,6 +272,10 @@ export async function lessons(req: Request, env: Env, path: string, _url: URL): 
 
   if ((m = EDITOR_RE.exec(path))) {
     return req.method === 'GET' ? getEditor(req, env, m[1], Number(m[2])) : fail(405, METHOD_NOT_ALLOWED)
+  }
+
+  if ((m = COVER_RE.exec(path))) {
+    return req.method === 'POST' ? autoCover(req, env, m[1], Number(m[2])) : fail(405, METHOD_NOT_ALLOWED)
   }
 
   if ((m = TRANSLATION_RE.exec(path))) {

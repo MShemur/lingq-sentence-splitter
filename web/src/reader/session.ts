@@ -16,6 +16,7 @@ import { saveBackup } from '../importer/backups'
 import { chunks as textChunks, cleanText, markdownHeadings, spaceQuotes, splitSentences } from '../importer/cleaner'
 import { fix } from '../importer/fixer'
 import { log, logError } from '../applog'
+import { makeCover } from '../importer/session'
 import * as audio from '../audio'
 import { load as loadPics, NO_PICS, place as placePics, type PicPlaces, type ShownPic } from '../bookpics'
 import { asides as pdfAsides, link as pdfLinkOf, map as pdfMap, type PdfLink } from '../pdfbook'
@@ -847,6 +848,18 @@ export class ReaderSession {
       await this.load()
     } catch (e) {
       say(errorText(e) || 'Не удалось прикрепить аудио')
+    }
+  }
+
+  /** Own server: a free photo by the lesson's topic becomes its picture. */
+  async findCover() {
+    if (this.pod) return
+    say('Ищу обложку…')
+    try {
+      const text = this.sentences.value.slice(0, 40).map((s) => s.plain).join(' ')
+      say((await makeCover(this.lang, this.lesson.id, this.title.value, text)) ? 'Обложка готова ✅' : 'Фото не нашлось')
+    } catch (e) {
+      say(errorText(e) || 'Не удалось найти обложку')
     }
   }
 

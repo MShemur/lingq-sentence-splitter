@@ -219,6 +219,16 @@ class LingqApi(private val key: String, private val base: String = LINGQ_BASE, v
         call("PATCH", "$base/v3/$lang/lessons/$id/", JSONObject().put("level", level).toString())
     }
 
+    /** Own server: a free photo for [query] becomes the lesson's picture; returns its address, null = no photo found. */
+    fun autoCover(lang: String, id: Int, query: String): String? {
+        val t = try { call("POST", "$base/v3/$lang/lessons/$id/cover/", JSONObject().put("query", query).toString()) }
+        catch (e: ApiException) {
+            if (e.code == 404 || e.message?.contains("404") == true || e.message?.contains("No photo") == true) return null
+            throw e
+        }
+        return runCatching { JSONObject(t).optString("imageUrl").takeIf { it.isNotBlank() && it != "null" } }.getOrNull()
+    }
+
     fun saveParagraphs(lang: String, id: Int, paragraphs: JSONArray) {
         call("PATCH", "$base/v3/$lang/lessons/$id/", JSONObject().put("paragraphs", paragraphs).toString())
     }

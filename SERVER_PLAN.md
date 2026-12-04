@@ -78,7 +78,7 @@ paragraphs[].style; collection, level, audio), `PATCH v3/{lang}/lessons/{id}/ {p
 
 ## Проверка
 
-`web/scripts/srv-test.mjs` (Node): 79 проверок (вкл. файлы и загрузку частями) всех запросов на локальном сервере
+`web/scripts/srv-test.mjs` (Node): 87 проверок (вкл. файлы, загрузку частями и обложку) всех запросов на локальном сервере
 (`npx wrangler pages dev dist --d1 DB --r2 MEDIA --binding SERVER_TOKEN=test --persist-to <путь без пробелов>`;
 локальная SQLite wrangler не открывает папку с пробелом в пути). Живой сервер: `SRV=https://lingq-sentence-splitter.pages.dev TOKEN=<токен> node scripts/srv-test.mjs`.
 
@@ -86,3 +86,10 @@ paragraphs[].style; collection, level, audio), `PATCH v3/{lang}/lessons/{id}/ {p
 
 `python tools/migrate_lingq.py` (сухой прогон) → `--apply`. Нужны LINGQ_API_KEY, SRV_TOKEN. Карта id LingQ → id сервера:
 `runs/migrate/map.json` (потом пригодится, чтобы перенести локальные данные устройств: позиции, переводы, заметки).
+
+## Обложки уроков (2026-12-04)
+
+`POST /api/v3/{lang}/lessons/{id}/cover/` {query}: сервер ищет бесплатное фото (Openverse, затем Wikimedia Commons;
+у обоих нет CORS для браузера, поэтому на сервере, `server/cover.ts`), кладёт его в R2 и ставит картинкой урока; 404 = не
+нашлось. Слова поиска (2–3 английских) даёт ИИ приложения по началу урока: при импорте (свой сервер) и пунктом меню урока
+«Найти обложку» (web v1.105, android v1.179).

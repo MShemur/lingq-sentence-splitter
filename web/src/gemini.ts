@@ -180,5 +180,14 @@ export async function level(prompt: string, lang: string, text: string): Promise
   return [['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].indexOf(m[0]) + 1, String(o?.why ?? '')]
 }
 
+/** 2–3 simple English words to search a free photo that shows what the text is about (no names). */
+export async function coverWords(lang: string, title: string, text: string): Promise<string> {
+  const p = `Give 2 or 3 simple English words to search a stock photo that illustrates this text (language: ${lang}). ` +
+    `Concrete things or a scene, no names of people, no punctuation. Answer with the words only.\n\nTitle: ${title}\n\nText: ${text.slice(0, 1500)}`
+  const raw = await generate(null, [{ user: true, text: p }], false, true)
+  const line = raw.split('\n').find((x) => x.trim()) ?? ''
+  return line.replace(/[^\p{L}\p{N} ]/gu, ' ').trim().split(/\s+/).slice(0, 4).join(' ')
+}
+
 export const sentence = (prompt: string, lang: string, target: string, s: string) =>
   generate(null, [{ user: true, text: fill(prompt, { lang, target, sentence: s }) }], false, true)

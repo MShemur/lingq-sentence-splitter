@@ -317,6 +317,9 @@ function ReaderActions({ s }: { s: ReaderSession }) {
             {isServer() && s.canEdit && (
               <MenuItem icon="upload" onClick={() => { close(); audioIn.current?.click() }}>Прикрепить аудио…</MenuItem>
             )}
+            {isServer() && s.canEdit && (
+              <MenuItem icon="magic" onClick={() => { close(); void s.findCover() }}>Найти обложку</MenuItem>
+            )}
             <MenuItem icon="chart" onClick={() => { close(); void s.detectLevel() }}>
               {s.levelBusy.value ? 'Определяю уровень…' : 'Определить уровень (ИИ)'}
             </MenuItem>

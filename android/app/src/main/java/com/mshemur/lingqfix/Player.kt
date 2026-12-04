@@ -138,7 +138,8 @@ fun PlayerScreen(state: AppState) {
             IconButton(onClick = { expanded = false }) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Свернуть текст") }
             Text(s.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             PlayerActions(s, onMarks = { marks = true })
-        } else Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        } else Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            CollapseButton(state)
             Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(56.dp)) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(AppIcons.Headphones, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
@@ -204,6 +205,14 @@ fun PlayerScreen(state: AppState) {
     s.popup?.let { ref -> WordSheet(s, ref) }
     s.phrase?.let { p -> PhraseSheet(s, p) }
     if (picker) PickerSheet(state) { picker = false }
+}
+
+/** «Свернуть» (top left, like Snipd): back to the screen before; the bottom tabs and the mini player show again. */
+@Composable
+private fun CollapseButton(state: AppState) {
+    androidx.compose.material3.FilledTonalIconButton(onClick = { state.back() }, modifier = Modifier.size(40.dp)) {
+        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Свернуть плеер")
+    }
 }
 
 /** Collapsed text: the previous, current (bold) and next sentence; a tap opens the whole text. */
@@ -423,7 +432,9 @@ private fun PodNoText(state: AppState, s: ReaderSession, ep: PodEpisode) {
     val top = tint ?: MaterialTheme.colorScheme.surfaceVariant
     val bottom = if (tint != null) MaterialTheme.colorScheme.surface else top
     Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(top, bottom)))) {
-        Row(Modifier.fillMaxWidth().padding(end = 4.dp, top = 4.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            CollapseButton(state)
+            Spacer(Modifier.weight(1f))
             PlayerActions(s, onMarks = {})
         }
         Column(

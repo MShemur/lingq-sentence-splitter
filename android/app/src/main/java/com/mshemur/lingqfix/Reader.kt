@@ -1182,6 +1182,20 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
         }
     }
 
+    /** Own server: a free photo by the lesson's topic becomes its picture. */
+    fun findCover() {
+        app.scope.launch {
+            try {
+                app.say("Ищу обложку…")
+                val text = sentences.take(40).joinToString(" ") { it.text }
+                val r = withContext(Dispatchers.IO) { app.makeCover(lang, lesson.id, title, text) }
+                app.say(if (r == "обложка") "Обложка готова ✅" else "Фото не нашлось")
+            } catch (e: Exception) {
+                app.say(e.message ?: "Ошибка")
+            }
+        }
+    }
+
     /**
      * [onDone] runs when the lesson is read (or failed): ok = read, kept = the pending remap's (kept, total) if one ran.
      * A remap pending from an AI rewrite whose reading failed runs here, after the first good read.
@@ -2254,6 +2268,11 @@ fun ReaderActions(state: AppState, s: ReaderSession) {
             text = { Text("Прикрепить аудио…") },
             leadingIcon = { Icon(AppIcons.Headphones, contentDescription = null) },
             onClick = { menu = false; attach.launch("audio/*") },
+        )
+        if (state.api.isServer && !s.isPod && !s.local) DropdownMenuItem(
+            text = { Text("Найти обложку") },
+            leadingIcon = { Icon(AppIcons.Image, contentDescription = null) },
+            onClick = { menu = false; s.findCover() },
         )
         // LingQ lesson only (a PDF book on the phone has no lesson on LingQ)
         if (!s.local) DropdownMenuItem(

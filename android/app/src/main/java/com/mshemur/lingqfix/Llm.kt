@@ -53,6 +53,15 @@ abstract class Llm {
         return (i + 1) to o?.optString("why").orEmpty()
     }
 
+    /** 2–3 simple English words to search a free photo that shows what the text is about (no names). */
+    fun coverWords(lang: String, title: String, text: String): String {
+        val p = "Give 2 or 3 simple English words to search a stock photo that illustrates this text (language: $lang). " +
+            "Concrete things or a scene, no names of people, no punctuation. Answer with the words only.\n\nTitle: $title\n\nText: ${text.take(1500)}"
+        val raw = generate(null, listOf(Gemini.Msg(true, p)))
+        return raw.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
+            .replace(Regex("[^\\p{L}\\p{N} ]"), " ").trim().split(Regex("\\s+")).take(4).joinToString(" ")
+    }
+
     fun sentence(prompt: String, lang: String, target: String, sentence: String): String =
         generate(null, listOf(Gemini.Msg(true, Prompts.fill(prompt, "lang" to lang, "target" to target, "sentence" to sentence))))
 }

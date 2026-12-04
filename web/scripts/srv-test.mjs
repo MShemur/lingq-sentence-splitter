@@ -348,6 +348,22 @@ async function main() {
     check('PATCH lesson unknown audioKey -> 400', pb.status === 400, `status ${pb.status}`)
   })
 
+  // --- free cover photo (needs internet: Openverse / Wikimedia) ---
+  await group('cover', async () => {
+    const c0 = await call(`/srv/api/v3/de/lessons/${state.l1}/cover/`, { method: 'POST', json: { query: ' ' } })
+    check('cover without query -> 400', c0.status === 400, `status ${c0.status}`)
+    const c1 = await call(`/srv/api/v3/de/lessons/${state.l1}/cover/`, { method: 'POST', json: { query: 'mountain lake' } })
+    check('cover "mountain lake" -> 200 with imageUrl', c1.status === 200 && typeof c1.data?.imageUrl === 'string', `status ${c1.status}`)
+    if (c1.data?.imageUrl) {
+      const img = await mediaFetch(c1.data.imageUrl)
+      check('cover image served', img.status === 200 && (img.headers.get('content-type') ?? '').startsWith('image/'), `status ${img.status}`)
+      const c2 = await call(`/srv/api/v3/de/lessons/${state.l1}/cover/`, { method: 'POST', json: { query: 'old bicycle' } })
+      check('second cover replaces the first (old 404)', c2.status === 200 && (await mediaFetch(c1.data.imageUrl)).status === 404, `status ${c2.status}`)
+    }
+    const c3 = await call('/srv/api/v3/de/lessons/999999999/cover/', { method: 'POST', json: { query: 'tree' } })
+    check('cover of unknown lesson -> 404', c3.status === 404, `status ${c3.status}`)
+  })
+
   // --- deletes ---
   await group('delete', async () => {
     const dl = await call(`/srv/api/v3/de/lessons/${state.l1}/`, { method: 'DELETE' })

@@ -108,6 +108,14 @@ class AppState(val ctx: Context) {
     fun geminiFast(): Llm =
         if (otherAi) OpenAiCompat(prefs.aiBase, prefs.aiKey, prefs.aiFastModel.ifBlank { prefs.aiModel })
         else Gemini(prefs.geminiKey, prefs.geminiFastModel.ifBlank { prefs.geminiModel })
+
+    /** Own server: the AI names the lesson's topic, the server puts a free photo on it. Blocking (IO). Returns a short log text. */
+    fun makeCover(lang: String, id: Int, title: String, text: String): String {
+        val q = geminiFast().coverWords(lang, title, text).ifBlank { title }
+        val url = api.autoCover(lang, id, q)
+        AppLog.add("import", "Урок $id: обложка «$q» ${if (url != null) "✓" else "не найдена"}")
+        return if (url != null) "обложка" else "обложка не найдена"
+    }
     /** Name of the AI in use, for messages. */
     val aiName get() = if (otherAi) "ИИ" else "Gemini"
     /** Reader translates with Gemini (chosen in settings and a key is set). */
@@ -1551,6 +1559,12 @@ class ImportSession(private val app: AppState) {
                                         AppLog.error("import", "Уровень урока $id", e)
                                         app.geminiFailed(e, fast = true) {}
                                         "уровень не определён"
+                                    }
+                                    if (level && app.api.isServer) parts += try {
+                                        withContext(Dispatchers.IO) { app.makeCover(lang, id, title, text) }
+                                    } catch (e: Throwable) {
+                                        AppLog.error("import", "Обложка урока $id", e)
+                                        "обложка не найдена"
                                     }
                                     "✅ ${parts.joinToString(", ")} ·"
                                 }
