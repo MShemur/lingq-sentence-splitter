@@ -2923,9 +2923,6 @@ private fun TextPager(s: ReaderSession, pages: List<List<Block>>, column: Modifi
             } else {
                 Row(Modifier.fillMaxSize()) {
                     PageColumn(s, ps.getOrElse(0) { emptyList() }, Modifier.weight(1f).fillMaxHeight())
-                    Box(Modifier.width(SPREAD_GAP).fillMaxHeight()) {
-                        VerticalDivider(Modifier.align(Alignment.Center).fillMaxHeight())
-                    }
                     // the right page may be missing (the last spread): an empty side
                     PageColumn(s, ps.getOrElse(1) { emptyList() }, Modifier.weight(1f).fillMaxHeight())
                 }
@@ -2955,11 +2952,11 @@ fun isTablet(ctx: Context): Boolean = ctx.resources.configuration.smallestScreen
 /** Reading column width outside book mode (the same as the web version). */
 private val TEXT_COLUMN_MAX = 820.dp
 
-/** Book spread on a tablet in landscape: the gap (with a thin divider) between the two pages. */
-private val SPREAD_GAP = 32.dp
+/** Book spread on a tablet in landscape: no extra gap and no divider, the pages' own padding parts them (as on the iPad). */
+private val SPREAD_GAP = 0.dp
 
-/** Text side padding: room for the page-turn buttons on a tablet. */
-private fun sidePad(s: ReaderSession): Dp = if (s.wide) 64.dp else 16.dp
+/** Text side padding: room for the page-turn buttons on a tablet; book mode has no turn buttons, 40 dp as on the iPad. */
+private fun sidePad(s: ReaderSession): Dp = if (s.wide) (if (s.book) 40.dp else 64.dp) else 16.dp
 
 /** Round translucent ‹ › buttons at the sides (tablet); hidden on the first / last page. */
 @Composable
