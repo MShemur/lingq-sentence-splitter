@@ -175,10 +175,9 @@ fun App(state: AppState) {
         Scaffold(
             topBar = {
                 // reader: close cross, progress in the middle, no lesson title
-                // book mode: the bar stays in place (no status bar there), the text starts below it
+                // book mode: no bar here, the text takes the whole screen; a tap in the middle shows it over the text
                 if (screen is Screen.Reader) {
                     if (!book) ReaderTopBar(state, screen.session)
-                    else ReaderTopBar(state, screen.session, insets = androidx.compose.foundation.layout.WindowInsets(0))
                 } else if (screen == Screen.Player && state.player != null) {
                     // the player takes the whole screen (like Snipd): its own «свернуть» at the top left, no title bar
                 } else TopAppBar(
@@ -283,6 +282,16 @@ fun App(state: AppState) {
                     is Screen.Import -> ImportScreen(state, screen.session)
                 }
                 }
+            }
+        }
+        // book mode (as on the iPad): the top bar over the text, shown / hidden by a tap in the middle of the page
+        if (screen is Screen.Reader && book) androidx.compose.animation.AnimatedVisibility(
+            visible = screen.session.bookBar,
+            enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { -it },
+            exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically { -it },
+        ) {
+            Surface(shadowElevation = 3.dp) {
+                ReaderTopBar(state, screen.session, insets = androidx.compose.foundation.layout.WindowInsets(0))
             }
         }
         // sentence mode lies over the whole reader, top bar included

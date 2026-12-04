@@ -42,6 +42,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -302,8 +303,19 @@ fun SettingsReading(state: AppState) {
                 String.format(java.util.Locale.ROOT, "%.2f", indent).trimEnd('0').trimEnd('.').replace('.', ',') + " em"
             Text(indentText, Modifier.width(72.dp).padding(start = 8.dp), style = MaterialTheme.typography.labelLarge)
         }
-        if (state.lineSpacing != 100 || state.paraGap >= 0) androidx.compose.material3.TextButton(
-            onClick = { state.applyPrefs { lineSpacing = 100; paraGap = -1 } },
+        Text("Поля страницы (книжный режим)", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleSmall)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val usualM = if (isTablet(LocalContext.current)) 24 else 16
+            val curM = if (state.pageMargin >= 0) state.pageMargin else usualM
+            androidx.compose.material3.Slider(
+                value = curM.toFloat(),
+                onValueChange = { v -> val n = (Math.round(v / 4f) * 4).coerceIn(0, 64); if (n != curM) state.applyPrefs { pageMargin = n } },
+                valueRange = 0f..64f, steps = 15, modifier = Modifier.weight(1f),
+            )
+            Text(if (state.pageMargin < 0) "обычные" else "$curM dp", Modifier.width(72.dp).padding(start = 8.dp), style = MaterialTheme.typography.labelLarge)
+        }
+        if (state.lineSpacing != 100 || state.paraGap >= 0 || state.pageMargin >= 0) androidx.compose.material3.TextButton(
+            onClick = { state.applyPrefs { lineSpacing = 100; paraGap = -1; pageMargin = -1 } },
         ) { Text("Вернуть обычные расстояния") }
         Text(
             "Действует в тексте и в режиме по предложениям. Обычное между абзацами: в книжном режиме без промежутка, иначе 14 dp.",

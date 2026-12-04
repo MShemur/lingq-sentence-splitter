@@ -1446,6 +1446,9 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
     val paraGap: Dp get() = if (app.paraGap >= 0) app.paraGap.dp else if (book) 0.dp else 14.dp
     /** Settings: first-line indent of a paragraph, in font sizes (0 = none). */
     val paraIndent: Float get() = app.paraIndent
+    val pageMargin: Int get() = app.pageMargin
+    /** Book mode: the top bar shown over the text (a tap in the middle of the page shows / hides it, as on the iPad). */
+    var bookBar by mutableStateOf(false)
     val justify get() = app.justify
 
     /** Words and phrases with a translation in this lesson, in text order, each word once: (text, translation, sentence). */
@@ -2542,7 +2545,7 @@ fun ReaderScreen(s: ReaderSession) {
             CircularProgressIndicator()
         }
         else -> Row(Modifier.fillMaxSize()) {
-            Box(Modifier.weight(1f).fillMaxHeight()) {
+            Box(Modifier.weight(1f).fillMaxHeight().pointerInput(Unit) { middleTap(s) }) {
                 val pdf = s.pdfLink
                 if (pdf != null && s.showPdf) PdfReader(s, pdf) else PagedText(s, paras)
             }
@@ -2899,6 +2902,7 @@ private fun TextPager(s: ReaderSession, pages: List<List<Block>>, column: Modifi
     LaunchedEffect(pager) {
         snapshotFlow { pager.settledPage }.collect { i ->
             if (placed[0] !== latest) return@collect
+            s.bookBar = false                    // a page turn hides the book-mode top bar
             val ps = spread(i)
             if (ps.isEmpty()) return@collect
             val blocks = ps.flatten()
@@ -2977,8 +2981,16 @@ private val TEXT_COLUMN_MAX = 820.dp
 /** Book spread on a tablet in landscape: no extra gap and no divider, the pages' own padding parts them (as on the iPad). */
 private val SPREAD_GAP = 0.dp
 
-/** Text side padding: room for the page-turn buttons on a tablet; book mode has no turn buttons, 40 dp as on the iPad. */
-private fun sidePad(s: ReaderSession): Dp = if (s.wide) (if (s.book) 40.dp else 64.dp) else 16.dp
+/**
+ * Text side padding: room for the page-turn buttons on a tablet. Book mode has no turn buttons: «Поля страницы»
+ * from the settings, usual 24 dp on a tablet (a spread's middle = twice that, as in Apple Books), 16 dp on a phone.
+ */
+private fun sidePad(s: ReaderSession): Dp = when {
+    s.book && s.pageMargin >= 0 -> s.pageMargin.dp
+    s.book -> if (s.wide) 24.dp else 16.dp
+    s.wide -> 64.dp
+    else -> 16.dp
+}
 
 /** Round translucent ‹ › buttons at the sides (tablet); hidden on the first / last page. */
 @Composable
@@ -3656,6 +3668,21 @@ private fun WordContent(s: ReaderSession, ref: WordRef) {
                 SpeakChip(s.app, word, s.lang)
             }
         }
+}
+
+/**
+ * Book mode: a tap in the middle of the page (20–80 % across, 15–85 % down) that no word took and that was not a
+ * swipe shows / hides the top bar over the text. Words consume their taps before this parent sees them.
+ */
+private suspend fun PointerInputScope.middleTap(s: ReaderSession) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        val up = waitForUpOrCancellation() ?: return@awaitEachGesture
+        if (!s.book) return@awaitEachGesture
+        val x = down.position.x / size.width
+        val y = down.position.y / size.height
+        if (x in 0.2f..0.8f && y in 0.15f..0.85f) { up.consume(); s.bookBar = !s.bookBar }
+    }
 }
 
 /**

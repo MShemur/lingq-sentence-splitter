@@ -6,6 +6,9 @@ the other platform checks this file at the start, ports the change, and moves th
 Platform-specific things (APK updates, iPad gestures) are not listed.
 
 ## To do on web
+- user request 04.12.2026 -> android v1.180 (Storage.kt pageMargin, ReaderLook.kt, Reader.kt sidePad): Settings →
+  Чтение «Поля страницы (книжный режим)», slider 0–64 dp step 4, -1 = usual (24 dp on a tablet, 16 on a phone),
+  side padding of each book page (a spread's middle = twice it); «Вернуть обычные расстояния» resets it too.
 - user request 04.12.2026 -> android v1.178 (Audio.kt AudioBar, Queue.kt, Podcasts.kt, PodPlayer.kt): player redesign
   "variant 3" (mock-ups: https://claude.ai/artifact/1wqq76WUQBBhUeM74UKieL). Time line from variant 5: a 36 px pill,
   played part lighter, elapsed left and "−remaining" right inside, tap / drag seeks. Big row: 10 s back, 80 px round
