@@ -191,6 +191,10 @@ class Prefs(ctx: Context) {
     var paraIndent: Float
         get() = read("paraIndent", "1.5").toFloatOrNull()?.coerceIn(0f, 3f) ?: 1.5f
         set(v) = write("paraIndent", v.toString())
+    /** Reading font, a key of READER_FACES ("" = the app's). */
+    var readerFace: String
+        get() = read("readerFace", "")
+        set(v) = write("readerFace", v)
     /** Book mode: side margin of each page, dp; -1 = usual (24 dp on a tablet, 16 dp on a phone). */
     var pageMargin: Int
         get() = read("pageMargin", "-1").toIntOrNull()?.coerceIn(-1, 64) ?: -1

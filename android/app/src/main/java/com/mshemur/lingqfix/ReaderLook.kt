@@ -257,7 +257,17 @@ fun SettingsReading(state: AppState) {
         }
 
         GroupHeader("Текст")
-        Text("Выравнивание текста", style = MaterialTheme.typography.titleSmall)
+        Text("Шрифт текста", style = MaterialTheme.typography.titleSmall)
+        FlowRow(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            READER_FACES.forEach { (k, label) ->
+                androidx.compose.material3.FilterChip(
+                    selected = state.readerFace == k,
+                    onClick = { state.applyPrefs { readerFace = k } },
+                    label = { Text(label, fontFamily = faceOf(k)) },
+                )
+            }
+        }
+        Text("Выравнивание текста", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleSmall)
         listOf(false to "По левому краю", true to "По ширине").forEach { (k, label) ->
             Row(
                 Modifier.fillMaxWidth().selectable(selected = state.justify == k, role = Role.RadioButton) {

@@ -1447,6 +1447,8 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
     /** Settings: first-line indent of a paragraph, in font sizes (0 = none). */
     val paraIndent: Float get() = app.paraIndent
     val pageMargin: Int get() = app.pageMargin
+    /** Reading font («Шрифт текста»), a key of [READER_FACES]. */
+    val faceKey: String get() = app.readerFace
     /** Book mode: the top bar shown over the text (a tap in the middle of the page shows / hides it, as on the iPad). */
     var bookBar by mutableStateOf(false)
     val justify get() = app.justify
@@ -2840,8 +2842,9 @@ private suspend fun paginate(paras: List<List<Sent>>, metrics: TextMetrics, h: I
 private fun PagedText(s: ReaderSession, paras: List<List<Sent>>) {
     val measurer = rememberTextMeasurer(cacheSize = 0)
     val density = LocalDensity.current
-    val textStyle = MaterialTheme.typography.bodyLarge
-    val widths = remember(s.font, density, s.lineSpacing) { HashMap<String, Int>() }
+    val faceKey = s.faceKey
+    val textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = faceOf(faceKey))
+    val widths = remember(s.font, density, s.lineSpacing, faceKey) { HashMap<String, Int>() }
     val lock = remember { Mutex() }
     val tablet = isTablet(LocalContext.current)
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -2860,7 +2863,7 @@ private fun PagedText(s: ReaderSession, paras: List<List<Sent>>) {
         val h = if (constraints.hasBoundedHeight) ((constraints.maxHeight - 2 * padV) * 0.99f).toInt() else Int.MAX_VALUE
         val font = s.font
         // the old pages stay on screen until the new ones are ready; the pages carry the spread size they were made for
-        val pages by produceState<Triple<List<List<Block>>, Map<Long, Int>, Int>?>(null, paras, font, w, h, gap, density, book, spacing, indentEm, perPage) {
+        val pages by produceState<Triple<List<List<Block>>, Map<Long, Int>, Int>?>(null, paras, font, w, h, gap, density, book, spacing, indentEm, perPage, faceKey) {
             value = withContext(Dispatchers.Default) {
                 lock.withLock {
                     val m = TextMetrics(measurer, density, font, w, textStyle, widths, book, spacing, indentEm, s.lang)
@@ -2974,6 +2977,21 @@ private val PANEL_WIDTH = 340.dp
 
 /** Tablet: the smallest screen side is at least 600 dp, so it stays a tablet when the phone is turned sideways. */
 fun isTablet(ctx: Context): Boolean = ctx.resources.configuration.smallestScreenWidthDp >= 600
+
+/** Reading fonts (Settings → Чтение → «Шрифт текста»): key = Android system family name, "" = the app's (Roboto). */
+val READER_FACES = listOf(
+    "" to "Обычный", "serif" to "С засечками", "sans-serif-condensed" to "Узкий", "sans-serif-light" to "Светлый",
+)
+private val faceCache = HashMap<String, androidx.compose.ui.text.font.FontFamily>()
+
+/** The font family of a [READER_FACES] key; null = the theme's. */
+fun faceOf(key: String): androidx.compose.ui.text.font.FontFamily? = when (key) {
+    "" -> null
+    "serif" -> androidx.compose.ui.text.font.FontFamily.Serif
+    else -> synchronized(faceCache) {
+        faceCache.getOrPut(key) { androidx.compose.ui.text.font.FontFamily(android.graphics.Typeface.create(key, android.graphics.Typeface.NORMAL)) }
+    }
+}
 
 /** Reading column width outside book mode (the same as the web version). */
 private val TEXT_COLUMN_MAX = 820.dp
@@ -3095,7 +3113,9 @@ internal fun SentenceFlow(
     val haptic = LocalHapticFeedback.current
     val selBg = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
     val playColor = MaterialTheme.colorScheme.primary
-    val textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = size.sp, lineHeight = (size * lineMul(s.book && area == "text", s.lineSpacing)).sp)
+    val textStyle = MaterialTheme.typography.bodyLarge.copy(
+        fontSize = size.sp, lineHeight = (size * lineMul(s.book && area == "text", s.lineSpacing)).sp, fontFamily = faceOf(s.faceKey),
+    )
     val trStyle = MaterialTheme.typography.labelSmall.copy(fontSize = (size * 0.6).sp, lineHeight = (size * 0.68).sp)
     // book pages: long words hyphenated at the line end
     val hy = s.book && area == "text" && !center
