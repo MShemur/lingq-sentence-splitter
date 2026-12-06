@@ -2853,7 +2853,9 @@ private fun PagedText(s: ReaderSession, paras: List<List<Sent>>) {
         // the text column (not in book mode) is limited and centred; pages are measured at the same width
         val colW = if (book) constraints.maxWidth else minOf(constraints.maxWidth, with(density) { TEXT_COLUMN_MAX.roundToPx() })
         val spreadGap = with(density) { SPREAD_GAP.roundToPx() }
-        val w = if (perPage == 2) ((colW - spreadGap) / 2 - 2 * padH).coerceAtLeast(1) else (colW - 2 * padH).coerceAtLeast(1)
+        // every word carries its space after it: the line's last space hangs into the right margin (see PageColumn)
+        val hang = with(density) { textHang(s).roundToPx() }
+        val w = if (perPage == 2) ((colW - spreadGap) / 2 - 2 * padH + hang).coerceAtLeast(1) else (colW - 2 * padH + hang).coerceAtLeast(1)
         val h = if (constraints.hasBoundedHeight) ((constraints.maxHeight - 2 * padV) * 0.99f).toInt() else Int.MAX_VALUE
         val font = s.font
         // the old pages stay on screen until the new ones are ready; the pages carry the spread size they were made for
@@ -2960,7 +2962,8 @@ private fun TextPager(s: ReaderSession, pages: List<List<Block>>, column: Modifi
 private fun PageColumn(s: ReaderSession, page: List<Block>, modifier: Modifier) {
     Column(
         modifier
-            .verticalScroll(rememberScrollState()).padding(horizontal = sidePad(s), vertical = 12.dp),
+            .verticalScroll(rememberScrollState())
+            .padding(start = sidePad(s), end = (sidePad(s) - textHang(s)).coerceAtLeast(0.dp), top = 12.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(s.paraGap),
     ) {
         page.forEach { b -> Paragraph(s, b.sents, b.first, b.last, b.start, label = b.start) }
@@ -3003,6 +3006,12 @@ private fun sidePad(s: ReaderSession): Dp = when {
     s.wide -> 52.dp                  // the 44 dp turn arrows + 8 dp from the edge
     else -> 16.dp
 }
+
+/**
+ * The space after each word (0.3 em, as in SentenceFlow): it sits in the right margin at a line end, so the text's
+ * right edge is as far from the screen edge as its left one (note 20261206-151549).
+ */
+private fun textHang(s: ReaderSession): Dp = (s.font * 0.3f).dp
 
 /** Round translucent ‹ › buttons at the sides (tablet); hidden on the first / last page. */
 @Composable
