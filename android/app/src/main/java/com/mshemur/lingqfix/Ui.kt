@@ -130,15 +130,19 @@ private fun ReaderTopBar(
         actions = { ReaderActions(state, s) },
         colors = colors,
         windowInsets = insets,
+        // lower than the usual 64 dp: more room for the text (note 20261206-145132)
+        expandedHeight = 52.dp,
     )
 }
 
 @Composable
 fun App(state: AppState) {
     val ctx = LocalContext.current
-    val dark = isSystemInDarkTheme()
-    val lightS = if (Build.VERSION.SDK_INT >= 31) dynamicLightColorScheme(ctx) else lightColorScheme()
-    val darkS = if (Build.VERSION.SDK_INT >= 31) dynamicDarkColorScheme(ctx) else darkColorScheme()
+    // Settings → Чтение → «Цвета приложения» / «Тема приложения»
+    val dark = when (state.appDark) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
+    val seed = appColorOf(state.appColor)
+    val lightS = if (seed != null) seedScheme(seed, false) else if (Build.VERSION.SDK_INT >= 31) dynamicLightColorScheme(ctx) else lightColorScheme()
+    val darkS = if (seed != null) seedScheme(seed, true) else if (Build.VERSION.SDK_INT >= 31) dynamicDarkColorScheme(ctx) else darkColorScheme()
     // the reader uses the page colours chosen in Settings → Чтение
     val book = state.screen is Screen.Reader && state.book
     val page = if (state.screen is Screen.Reader) {
@@ -357,7 +361,7 @@ private fun MainTabs(state: AppState, screen: Screen) {
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.TabItem(
+internal fun androidx.compose.foundation.layout.RowScope.TabItem(
     selected: Boolean, icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit,
 ) {
     Column(

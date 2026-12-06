@@ -6,6 +6,9 @@ the other platform checks this file at the start, ports the change, and moves th
 Platform-specific things (APK updates, iPad gestures) are not listed.
 
 ## To do on web
+- notes 20261206-145132 / -145731 -> android v1.183 (AppColors.kt, Ui.kt, ReaderLook.kt): Settings «Цвета приложения»
+  (system or 8 hues: a scheme built from the hue) and «Тема приложения» (system / light / dark); reader top bar lower,
+  wider text column, compact reader bottom bar. Web: the app-colour choice and light/dark switch if feasible.
 - user request 04.12.2026 -> android v1.180 (Storage.kt pageMargin, ReaderLook.kt, Reader.kt sidePad): Settings →
   Чтение «Поля страницы (книжный режим)», slider 0–64 dp step 4, -1 = usual (24 dp on a tablet, 16 on a phone),
   side padding of each book page (a spread's middle = twice it); «Вернуть обычные расстояния» resets it too.

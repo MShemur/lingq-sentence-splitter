@@ -192,7 +192,34 @@ fun SettingsReading(state: AppState) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        GroupHeader("Страница", first = true)
+        GroupHeader("Приложение", first = true)
+        Text("Цвета приложения", style = MaterialTheme.typography.titleSmall)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val darkNow = MaterialTheme.colorScheme.surface.luminance() < 0.4f
+            androidx.compose.material3.FilterChip(
+                selected = state.appColor == "", onClick = { state.applyPrefs { appColor = "" } },
+                label = { Text("Как в системе") },
+            )
+            APP_COLORS.forEach { c ->
+                androidx.compose.material3.FilterChip(
+                    selected = state.appColor == c.key, onClick = { state.applyPrefs { appColor = c.key } },
+                    label = { Text(c.name) },
+                    leadingIcon = {
+                        Box(Modifier.size(16.dp).clip(CircleShape).background(seedScheme(c, darkNow).primary))
+                    },
+                )
+            }
+        }
+        Text("Тема приложения", style = MaterialTheme.typography.titleSmall)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("" to "Как в системе", "light" to "Светлая", "dark" to "Тёмная").forEach { (k, label) ->
+                androidx.compose.material3.FilterChip(
+                    selected = state.appDark == k, onClick = { state.applyPrefs { appDark = k } }, label = { Text(label) },
+                )
+            }
+        }
+
+        GroupHeader("Страница")
         Text("Фон страницы", style = MaterialTheme.typography.titleSmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             ThemeSwatch("Как в системе", MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.onSurface, theme == "system") {

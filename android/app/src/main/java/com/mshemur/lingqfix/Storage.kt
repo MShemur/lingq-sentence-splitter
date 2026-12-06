@@ -191,6 +191,14 @@ class Prefs(ctx: Context) {
     var paraIndent: Float
         get() = read("paraIndent", "1.5").toFloatOrNull()?.coerceIn(0f, 3f) ?: 1.5f
         set(v) = write("paraIndent", v.toString())
+    /** Colours of the whole app, a key of APP_COLORS ("" = the system's). */
+    var appColor: String
+        get() = read("appColor", "")
+        set(v) = write("appColor", v)
+    /** Light / dark app: "" = as the system, "light", "dark". */
+    var appDark: String
+        get() = read("appDark", "")
+        set(v) = write("appDark", v)
     /** Reading font, a key of READER_FACES ("" = the app's). */
     var readerFace: String
         get() = read("readerFace", "")

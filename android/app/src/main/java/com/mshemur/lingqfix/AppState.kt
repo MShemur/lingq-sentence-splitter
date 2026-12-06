@@ -306,6 +306,8 @@ class AppState(val ctx: Context) {
     var paraIndent by mutableStateOf(prefs.paraIndent)
     var pageMargin by mutableStateOf(prefs.pageMargin)
     var readerFace by mutableStateOf(prefs.readerFace)
+    var appColor by mutableStateOf(prefs.appColor)
+    var appDark by mutableStateOf(prefs.appDark)
     var justify by mutableStateOf(prefs.readerJustify)
     var book by mutableStateOf(prefs.readerBook)
     var pdfFit by mutableStateOf(prefs.pdfFit)
@@ -332,6 +334,7 @@ class AppState(val ctx: Context) {
         maxBright = prefs.maxBright
         lineSpacing = prefs.lineSpacing; paraGap = prefs.paraGap; paraIndent = prefs.paraIndent
         pageMargin = prefs.pageMargin; readerFace = prefs.readerFace
+        appColor = prefs.appColor; appDark = prefs.appDark
         justify = prefs.readerJustify
         book = prefs.readerBook; wordBg = prefs.wordBg; pdfFit = prefs.pdfFit
         if (oldLang != lang) courses = null

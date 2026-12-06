@@ -91,6 +91,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -2457,20 +2458,13 @@ private fun ReaderHelp(onClose: () -> Unit) {
 /** Bottom bar of the reader, like LingQ's: whole text / sentence by sentence / sentence translations. */
 @Composable
 fun ReaderBottomBar(s: ReaderSession) {
-    NavigationBar {
-        NavigationBarItem(
-            selected = false, onClick = { s.openSentenceMode() },
-            icon = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = null) }, label = { Text("По предложениям") },
-        )
-        NavigationBarItem(
-            selected = s.allSentences, onClick = { s.allSentences = !s.allSentences },
-            icon = { Icon(AppIcons.Translate, contentDescription = null) },
-            label = { Text("Переводы") },
-        )
-        NavigationBarItem(
-            selected = false, onClick = { s.chatText() },
-            icon = { Icon(AppIcons.Chat, contentDescription = null) }, label = { Text("Чат") },
-        )
+    // compact like the main tabs (56 dp instead of the 80 dp NavigationBar; note 20261206-145731)
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().height(56.dp)) {
+            TabItem(false, Icons.AutoMirrored.Filled.List, "По предложениям") { s.openSentenceMode() }
+            TabItem(s.allSentences, AppIcons.Translate, "Переводы") { s.allSentences = !s.allSentences }
+            TabItem(false, AppIcons.Chat, "Чат") { s.chatText() }
+        }
     }
 }
 
@@ -2994,7 +2988,7 @@ fun faceOf(key: String): androidx.compose.ui.text.font.FontFamily? = when (key) 
 }
 
 /** Reading column width outside book mode (the same as the web version). */
-private val TEXT_COLUMN_MAX = 820.dp
+private val TEXT_COLUMN_MAX = 900.dp
 
 /** Book spread on a tablet in landscape: no extra gap and no divider, the pages' own padding parts them (as on the iPad). */
 private val SPREAD_GAP = 0.dp
@@ -3006,7 +3000,7 @@ private val SPREAD_GAP = 0.dp
 private fun sidePad(s: ReaderSession): Dp = when {
     s.book && s.pageMargin >= 0 -> s.pageMargin.dp
     s.book -> if (s.wide) 24.dp else 16.dp
-    s.wide -> 64.dp
+    s.wide -> 52.dp                  // the 44 dp turn arrows + 8 dp from the edge
     else -> 16.dp
 }
 
