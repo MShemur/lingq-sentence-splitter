@@ -3734,16 +3734,21 @@ private suspend fun PointerInputScope.wordGestures(s: ReaderSession, area: Strin
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         s.menuArea = area
         s.selectStart(ref)
-        while (true) {
-            val ev = awaitPointerEvent()
-            val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-            ch.consume()
-            if (!ch.pressed) break
-            val own = s.wordCoords[area to ref]
-            if (own == null || !own.isAttached) continue
-            s.wordAt(area, ref.sent, own.localToRoot(ch.position))?.let { s.selectTo(it) }
+        // the sentence translation shown during the press re-lays the page: this word may leave the composition and
+        // its gesture be cancelled; the selection must still end (else the word stays marked, note 20261206-142918)
+        try {
+            while (true) {
+                val ev = awaitPointerEvent()
+                val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                ch.consume()
+                if (!ch.pressed) break
+                val own = s.wordCoords[area to ref]
+                if (own == null || !own.isAttached) continue
+                s.wordAt(area, ref.sent, own.localToRoot(ch.position))?.let { s.selectTo(it) }
+            }
+        } finally {
+            if (s.selSent == ref.sent) s.selectEnd()
         }
-        s.selectEnd()
     }
 }
 
