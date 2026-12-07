@@ -41,6 +41,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -2595,8 +2596,8 @@ private fun PageSlider(s: ReaderSession) {
     }
     Box(
         Modifier.width(150.dp).height(18.dp)
-            .pointerInput(n) { androidx.compose.foundation.gestures.detectTapGestures { go(it.x, size.width) } }
-            .pointerInput(n) { androidx.compose.foundation.gestures.detectHorizontalDragGestures { ch, _ -> ch.consume(); go(ch.position.x, size.width) } },
+            .pointerInput(n) { detectTapGestures { go(it.x, size.width) } }
+            .pointerInput(n) { detectHorizontalDragGestures { ch, _ -> ch.consume(); go(ch.position.x, size.width) } },
         contentAlignment = Alignment.Center,
     ) { ProgressPill((s.pageNow + 1f) / n) }
 }
