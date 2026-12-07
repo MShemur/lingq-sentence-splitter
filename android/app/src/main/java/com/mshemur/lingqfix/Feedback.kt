@@ -217,28 +217,37 @@ fun FeedbackScreen(state: AppState) {
                 "делает и отвечает здесь (с номером версии).",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        // dictation: Google's voice window (with its own "listening" animation); the words are added to the note
-        var noMic by remember { mutableStateOf(false) }
-        val mic = androidx.activity.compose.rememberLauncherForActivityResult(
+        // dictation as on the iPad: tap = record, tap again = the recording goes to the recognition service of the
+        // settings (Groq by default); without its key Google's voice window is used. The words are added to the note.
+        var micErr by remember { mutableStateOf<String?>(null) }
+        val googleMic = androidx.activity.compose.rememberLauncherForActivityResult(
             androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
         ) { r ->
             val t = r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
             if (!t.isNullOrBlank()) text = if (text.isBlank()) t else text.trimEnd() + " " + t
         }
+        val mic = rememberMic(
+            state.prefs, { "ru" },
+            done = { t -> micErr = null; text = if (text.isBlank()) t else text.trimEnd() + " " + t },
+            fail = { micErr = it },
+            google = {
+                val i = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "ru")
+                    .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Говорите — текст добавится в отзыв")
+                try { googleMic.launch(i) } catch (e: android.content.ActivityNotFoundException) { micErr = "На телефоне нет распознавания речи Google" }
+            },
+        )
         OutlinedTextField(
             text, { text = it }, Modifier.fillMaxWidth().heightIn(min = 140.dp),
             placeholder = { Text("Например: в плеере кнопка ⏭ слишком близко к краю") }, enabled = !busy,
             trailingIcon = {
-                androidx.compose.material3.IconButton(enabled = !busy, onClick = {
-                    val i = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                        .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                        .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "ru")
-                        .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Говорите — текст добавится в отзыв")
-                    try { mic.launch(i) } catch (e: android.content.ActivityNotFoundException) { noMic = true }
-                }) { androidx.compose.material3.Icon(AppIcons.Mic, contentDescription = "Надиктовать") }
+                androidx.compose.material3.IconButton(enabled = !busy, onClick = { micErr = null; mic.toggle() }) { MicIcon(mic) }
             },
         )
-        if (noMic) Text("На телефоне нет распознавания речи Google", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        if (mic.d.recording) Text("Идёт запись… нажмите ещё раз, чтобы закончить", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        else if (mic.d.hearing) Text("Распознаю…", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        micErr?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         // pictures: thumbnails with ✕, up to 4
         OutlinedButton(
             onClick = { picker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) },

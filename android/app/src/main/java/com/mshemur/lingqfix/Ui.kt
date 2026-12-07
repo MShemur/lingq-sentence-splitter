@@ -130,8 +130,8 @@ private fun ReaderTopBar(
         actions = { ReaderActions(state, s) },
         colors = colors,
         windowInsets = insets,
-        // lower than the usual 64 dp: more room for the text (note 20261206-145132)
-        expandedHeight = 52.dp,
+        // thin, as on the iPad: more room for the text (notes 20261206-145132, 20261207-035037)
+        expandedHeight = 44.dp,
     )
 }
 

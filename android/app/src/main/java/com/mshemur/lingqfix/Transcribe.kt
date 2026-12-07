@@ -320,7 +320,7 @@ object Stt {
         val form = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("file", name, body)
             .addFormDataPart("model", model)
-            .addFormDataPart("language", lang)
+            .apply { if (lang.isNotBlank()) addFormDataPart("language", lang) }   // blank: Whisper detects it (dictation)
             .addFormDataPart("response_format", "verbose_json")
             .addFormDataPart("timestamp_granularities[]", "word")
             .addFormDataPart("timestamp_granularities[]", "segment")

@@ -78,6 +78,8 @@ class ChatSession(
     }
 
     fun noRecognizer() = app.say("На телефоне нет распознавания речи (нужно приложение Google)")
+    val prefs get() = app.prefs
+    fun say(msg: String) = app.say(msg)
 
     fun send() {
         val q = input.trim()
@@ -230,8 +232,9 @@ fun ChatScreen(c: ChatSession) {
 }
 
 /**
- * Microphone in the chat: tap = Android's speech recognition, the text is sent at once;
- * long press = choose the language (Russian / the lesson's language). The label under it shows the language.
+ * Microphone in the chat, as on the iPad: tap = record, tap again = the recording goes to the recognition service of
+ * the settings (Groq by default; Whisper detects the language), the text is sent at once. Without that key, Android's
+ * speech recognition in the chosen language. Long press = choose the language (Russian / the lesson's language).
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -243,21 +246,23 @@ private fun MicButton(c: ChatSession) {
         val t = r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
         if (!t.isNullOrBlank()) c.dictated(t)
     }
-    fun listen() {
+    fun google() {
         val i = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, c.micLang)
             .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, if (c.micLang == "ru") "Говорите по-русски" else "Sprechen Sie (${c.micLang})")
         try { launcher.launch(i) } catch (e: android.content.ActivityNotFoundException) { c.noRecognizer() }
     }
+    val mic = rememberMic(c.prefs, { c.micLang }, done = { c.dictated(it) }, fail = { c.say(it) }, google = { google() })
+    fun listen() = mic.toggle()
     Box {
         Column(
             Modifier.padding(start = 6.dp).size(48.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                .combinedClickable(enabled = !c.sending, onClick = { listen() }, onLongClick = { pick = true }),
+                .combinedClickable(enabled = !c.sending && !mic.d.hearing, onClick = { listen() }, onLongClick = { if (!mic.d.busy) pick = true }),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
         ) {
-            Icon(AppIcons.Mic, contentDescription = "Надиктовать", tint = MaterialTheme.colorScheme.primary)
-            Text(c.micLang.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            MicIcon(mic, tint = MaterialTheme.colorScheme.primary)
+            Text(if (mic.d.recording) "стоп" else c.micLang.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
         }
         androidx.compose.material3.DropdownMenu(expanded = pick, onDismissRequest = { pick = false }) {
             listOf("ru" to "Говорить по-русски", c.lessonLang to "Говорить на языке урока (${c.lessonLang.uppercase()})")

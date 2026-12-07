@@ -2487,7 +2487,7 @@ private fun PageSlider(s: ReaderSession) {
         value = s.pageNow.toFloat(),
         onValueChange = { v -> val i = Math.round(v).coerceIn(0, n - 1); if (i != s.pageNow) { s.pageNow = i; s.goPage = i } },
         valueRange = 0f..(n - 1).toFloat(),
-        modifier = Modifier.width(170.dp).height(24.dp),
+        modifier = Modifier.width(170.dp).height(20.dp),
     )
 }
 
@@ -2496,7 +2496,7 @@ fun ReaderProgress(s: ReaderSession) {
     if (s.paragraphs != null) Column(horizontalAlignment = Alignment.CenterHorizontally) {
         PageSlider(s)
         if (s.pageLabel.isNotEmpty()) Text(
-            s.pageLabel, Modifier.padding(top = 4.dp),
+            s.pageLabel, Modifier.offset(y = (-2).dp),
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline,
         )
     }
@@ -2963,7 +2963,7 @@ private fun PageColumn(s: ReaderSession, page: List<Block>, modifier: Modifier) 
     Column(
         modifier
             .verticalScroll(rememberScrollState())
-            .padding(start = sidePad(s), end = (sidePad(s) - textHang(s)).coerceAtLeast(0.dp), top = 12.dp, bottom = 12.dp),
+            .padding(start = sidePad(s), end = (sidePad(s) - textHang(s)).coerceAtLeast(0.dp), top = 6.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(s.paraGap),
     ) {
         page.forEach { b -> Paragraph(s, b.sents, b.first, b.last, b.start, label = b.start) }
