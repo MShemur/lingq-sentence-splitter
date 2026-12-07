@@ -38,6 +38,9 @@ class Dictation(private val ctx: Context, private val scope: CoroutineScope) {
     var recording by mutableStateOf(false)
     var hearing by mutableStateOf(false)
     val busy get() = recording || hearing
+    /** Loudness 0..1 while recording (about 12 times a second): the mic shows that the phone hears something. */
+    var level by androidx.compose.runtime.mutableFloatStateOf(0f)
+    private var meter: kotlinx.coroutines.Job? = null
 
     private var rec: MediaRecorder? = null
     private var file: File? = null
@@ -68,12 +71,22 @@ class Dictation(private val ctx: Context, private val scope: CoroutineScope) {
         }
         rec = r; file = f; t0 = System.currentTimeMillis()
         recording = true
+        meter = scope.launch {
+            while (rec === r) {
+                val a = runCatching { r.maxAmplitude }.getOrDefault(0)   // peak since the last call, 0..32767
+                // a soft scale: quiet speech already moves the ring; the level falls back slowly
+                val v = (kotlin.math.sqrt(a / 32767f) * 1.6f).coerceIn(0f, 1f)
+                level = maxOf(v, level * 0.7f)
+                kotlinx.coroutines.delay(80)
+            }
+            level = 0f
+        }
     }
 
     /** Stops without recognising (screen closed). */
     fun cancel() {
         val r = rec ?: return
-        rec = null; recording = false
+        rec = null; recording = false; meter?.cancel(); level = 0f
         runCatching { r.stop() }; r.release()
         file?.delete()
     }
@@ -81,7 +94,7 @@ class Dictation(private val ctx: Context, private val scope: CoroutineScope) {
     /** Stops and recognises; [lang] is used only by services without language detection. */
     fun stop(prefs: Prefs, lang: String, done: (String) -> Unit, fail: (String) -> Unit) {
         val r = rec ?: return
-        rec = null; recording = false
+        rec = null; recording = false; meter?.cancel(); level = 0f
         val ok = runCatching { r.stop() }.isSuccess
         r.release()
         val f = file ?: return
@@ -140,10 +153,32 @@ fun rememberMic(prefs: Prefs, lang: () -> String, done: (String) -> Unit, fail: 
     }
 }
 
-/** Mic icon: red while recording, a spinner while the service recognises. */
+/**
+ * Mic icon: while recording a red stop sign in a pulsing ring that grows with the loudness (as the dot on the iPad),
+ * a spinner while the service recognises.
+ */
 @Composable
 fun MicIcon(m: MicControl, tint: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.Unspecified) {
     Box(contentAlignment = Alignment.Center) {
+        if (m.d.recording) {
+            val pulse = androidx.compose.animation.core.rememberInfiniteTransition(label = "mic")
+            val beat by pulse.animateFloat(
+                0.85f, 1f,
+                androidx.compose.animation.core.infiniteRepeatable(
+                    androidx.compose.animation.core.tween(600), androidx.compose.animation.core.RepeatMode.Reverse,
+                ),
+                label = "beat",
+            )
+            val lv by androidx.compose.animation.core.animateFloatAsState(m.d.level, androidx.compose.animation.core.tween(90), label = "lv")
+            val red = MaterialTheme.colorScheme.error
+            // 24 dp like the icon, so the layout does not move; the ring is drawn past it (14..21 dp radius)
+            androidx.compose.foundation.Canvas(Modifier.size(24.dp)) {
+                val base = 14.dp.toPx()
+                val r = base + (21.dp.toPx() - base) * lv
+                drawCircle(red.copy(alpha = 0.18f + 0.22f * lv), radius = r * beat)
+                drawCircle(red.copy(alpha = 0.5f), radius = r * beat, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+            }
+        }
         if (m.d.hearing) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
         else Icon(
             if (m.d.recording) AppIcons.Stop else AppIcons.Mic,

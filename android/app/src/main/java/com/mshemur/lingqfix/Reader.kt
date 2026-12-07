@@ -2588,12 +2588,17 @@ fun ProgressPill(p: Float) {
 private fun PageSlider(s: ReaderSession) {
     val n = s.pageCount
     if (n < 2) { ProgressPill(s.textProgress); return }
-    androidx.compose.material3.Slider(
-        value = s.pageNow.toFloat(),
-        onValueChange = { v -> val i = Math.round(v).coerceIn(0, n - 1); if (i != s.pageNow) { s.pageNow = i; s.goPage = i } },
-        valueRange = 0f..(n - 1).toFloat(),
-        modifier = Modifier.width(170.dp).height(20.dp),
-    )
+    // the thin bar of the sentence mode (note 20261207-040903); a tap or a drag along it turns the pages
+    fun go(x: Float, width: Int) {
+        val i = Math.round(x / maxOf(1, width) * (n - 1)).coerceIn(0, n - 1)
+        if (i != s.pageNow) { s.pageNow = i; s.goPage = i }
+    }
+    Box(
+        Modifier.width(150.dp).height(18.dp)
+            .pointerInput(n) { androidx.compose.foundation.gestures.detectTapGestures { go(it.x, size.width) } }
+            .pointerInput(n) { androidx.compose.foundation.gestures.detectHorizontalDragGestures { ch, _ -> ch.consume(); go(ch.position.x, size.width) } },
+        contentAlignment = Alignment.Center,
+    ) { ProgressPill((s.pageNow + 1f) / n) }
 }
 
 @Composable
@@ -2601,6 +2606,7 @@ fun ReaderProgress(s: ReaderSession) {
     if (s.paragraphs != null) Column(horizontalAlignment = Alignment.CenterHorizontally) {
         PageSlider(s)
         if (s.pageLabel.isNotEmpty()) Text(
+            // 4 dp under the bar as in the sentence mode (the touch strip adds 6 dp under the bar)
             s.pageLabel, Modifier.offset(y = (-2).dp),
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline,
         )
