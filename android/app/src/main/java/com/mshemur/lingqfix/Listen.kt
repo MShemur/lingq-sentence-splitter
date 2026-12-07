@@ -163,12 +163,13 @@ object ListenTranslate {
 
     /** Translates every sentence of the lesson ahead (kept in its translation cache, the reader uses it too). */
     /** Returns (sentences to translate, how many failed). Stops when the first 3 all fail. */
-    suspend fun translateAll(app: AppState, lang: String, id: Int, onProgress: (Int, Int) -> Unit): Pair<Int, Int> {
+    /** [force]: every sentence again (also those with a translation), e.g. after the text was edited. */
+    suspend fun translateAll(app: AppState, lang: String, id: Int, force: Boolean = false, onProgress: (Int, Int) -> Unit): Pair<Int, Int> {
         segs.remove("${lang}_$id")
         val list = sentences(app, lang, id)
         val cache = TranslationCache(app.ctx, lang, id, app.trLang)
-        val saved = HashMap(withContext(Dispatchers.IO) { cache.load() })
-        val todo = list.filter { it.lingq == null && saved[it.text] == null }.distinctBy { it.text }
+        val saved = if (force) HashMap<String, String>() else HashMap(withContext(Dispatchers.IO) { cache.load() })
+        val todo = list.filter { force || (it.lingq == null && saved[it.text] == null) }.distinctBy { it.text }
         var n = 0
         var ok = 0
         var failed = 0

@@ -66,6 +66,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -832,6 +833,8 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
     /** "Обработать текст с ИИ": "2 из 5" while running, null otherwise; [askAiClean] shows the confirmation. */
     var aiClean by mutableStateOf<String?>(null)
     var askAiClean by mutableStateOf(false)
+    /** «Весь текст» window (copy / edit / AI fix / translate again). */
+    var fullTextOpen by mutableStateOf(false)
 
     /** Words of the AI rewrite not yet moved (saved, but the lesson was not read again): moved after the next good read. */
     private var pendingRemap: List<WordSlot>? = null
@@ -853,9 +856,33 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
      * written back to LingQ: backup on the phone first; sentences that stay the same keep their translation and audio
      * time; then the sentence split is fixed as after an import and the lesson is read again.
      */
-    fun cleanWithAi() {
+    fun cleanWithAi() = rewrite(null)
+
+    /** «Весь текст» → Сохранить: the edited text replaces the lesson the same way (no AI). */
+    fun saveEditedText(t: String) = rewrite(t)
+
+    /** The lesson as plain text: paragraphs split by an empty line, headings marked "# ". */
+    fun fullText(): String = (paragraphs ?: emptyList()).joinToString("\n\n") { p ->
+        (if (p.firstOrNull()?.heading == true) "# " else "") + p.joinToString(" ") { it.text.trim() }
+    }
+
+    /** The AI cleanup of the import, piece by piece ([progress] "2 из 5"); a piece the AI returns empty stays as it was. */
+    suspend fun aiCleanText(text: String, progress: (String) -> Unit): String {
+        val src = TextCleaner.clean(text).first
+        val pieces = TextCleaner.chunks(src)
+        var gender = false
+        return (pieces.mapIndexed { i, piece ->
+            progress("${i + 1} из ${pieces.size}")
+            val (r, g) = Prompts.takeGenderMark(app.geminiFast().clean(app.prefs.promptClean, lang, piece))
+            if (g) gender = true
+            r.ifBlank { piece }
+        } + if (gender) listOf(Prompts.genderNote(lang)) else emptyList()).joinToString("\n\n").let(TextCleaner::spaceQuotes)
+    }
+
+    /** [edited] null: the AI cleans the lesson text; else that text is saved as the lesson's text. */
+    private fun rewrite(edited: String?) {
         if (local) return          // a PDF book / podcast episode: no LingQ lesson to rewrite
-        if (!app.useGemini) return app.say("Для обработки с ИИ включите ИИ: Настройки → Перевод и ИИ")
+        if (edited == null && !app.useGemini) return app.say("Для обработки с ИИ включите ИИ: Настройки → Перевод и ИИ")
         if (aiClean != null) return
         // the words as they stand now: after the save, the translations follow them to their new places
         val oldWords = wordSlots(sentences)
@@ -864,7 +891,7 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
         closePhrase()
         selAnchor = -1
         aiClean = "…"
-        AppLog.add("reader", "Урок ${lesson.id}: обработка текста с ИИ")
+        AppLog.add("reader", "Урок ${lesson.id}: " + if (edited == null) "обработка текста с ИИ" else "сохраняю изменённый текст")
         app.scope.launch {
             var reading = false // aiClean stays set until the lesson is read again and the remap is done
             try {
@@ -893,15 +920,7 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
                         if (texts.isNotEmpty()) parts += texts.joinToString(" ")
                     }
                     val t0 = tmpl ?: throw ApiException("урок пустой")
-                    val src = TextCleaner.clean(parts.joinToString("\n\n")).first
-                    val pieces = TextCleaner.chunks(src)
-                    var gender = false
-                    val cleaned = (pieces.mapIndexed { i, piece ->
-                        aiClean = "${i + 1} из ${pieces.size}"
-                        val (r, g) = Prompts.takeGenderMark(app.geminiFast().clean(app.prefs.promptClean, lang, piece))
-                        if (g) gender = true
-                        r.ifBlank { piece }
-                    } + if (gender) listOf(Prompts.genderNote(lang)) else emptyList()).joinToString("\n\n").let(TextCleaner::spaceQuotes)
+                    val cleaned = edited?.trim()?.replace("\r", "") ?: aiCleanText(parts.joinToString("\n\n")) { aiClean = it }
                     val out = JSONArray()
                     var idx = 0
                     for (pt in cleaned.split(Regex("\\n\\s*\\n"))) {
@@ -921,7 +940,7 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
                         p.put("sentences", arr)
                         out.put(p)
                     }
-                    if (idx == 0) throw ApiException("ИИ вернул пустой текст, урок не изменён")
+                    if (idx == 0) throw ApiException(if (edited == null) "ИИ вернул пустой текст, урок не изменён" else "текст пустой, урок не изменён")
                     markdownHeadings(out)
                     app.backups.save(lang, Lesson(lesson.id, title), JSONArray(paras.toString()))
                     Fixer.fix(out)
@@ -944,7 +963,8 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
                     app.sayLong("Урок не удалось перезаписать — сделан новый урок «$title (исправлено)» в том же курсе")
                 } else {
                     AppLog.add("reader", "Урок ${lesson.id}: ИИ обработал текст, было $before предложений, стало $after")
-                    val msg = "Текст обработан: было $before предложений, стало $after. Копия старого — в резервных копиях"
+                    val msg = (if (edited == null) "Текст обработан" else "Текст сохранён") +
+                        ": было $before предложений, стало $after. Копия старого — в резервных копиях"
                     // the save worked: the remap runs after the next good read (load() restores the notes first)
                     pendingRemap = oldWords
                     reading = true
@@ -955,8 +975,8 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
                     }
                 }
             } catch (e: Throwable) {
-                AppLog.error("reader", "Обработать текст с ИИ", e)
-                app.sayLong("Обработка не получилась: ${e.message}")
+                AppLog.error("reader", if (edited == null) "Обработать текст с ИИ" else "Сохранить текст", e)
+                app.sayLong((if (edited == null) "Обработка не получилась: " else "Текст не сохранился: ") + e.message)
             }
             if (!reading) aiClean = null
         }
@@ -1000,14 +1020,14 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
     var trAll by mutableStateOf<String?>(null)
 
     /** Every sentence translated ahead (kept like the other translations; headphone translation uses them too). */
-    fun translateAll() {
+    fun translateAll(force: Boolean = false) {
         if (trAll != null || noAi()) return
         trAll = "…"
-        app.say("Перевожу весь урок…")
+        app.say(if (force) "Перевожу весь урок заново…" else "Перевожу весь урок…")
         if (local) {
             // local book: sentence by sentence with the AI, each kept like a single translation
             app.scope.launch {
-                val todo = sentences.filter { sentTr[it.id].let { t -> t.isNullOrEmpty() || t.startsWith("⚠") } }
+                val todo = sentences.filter { force || sentTr[it.id].let { t -> t.isNullOrEmpty() || t.startsWith("⚠") } }
                 var failed = 0
                 todo.forEachIndexed { i, st ->
                     trAll = "${i + 1} из ${todo.size}"
@@ -1023,7 +1043,7 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
         }
         app.scope.launch {
             try {
-                val (all, failed) = ListenTranslate.translateAll(app, lang, lesson.id) { n, all -> trAll = "$n из $all" }
+                val (all, failed) = ListenTranslate.translateAll(app, lang, lesson.id, force) { n, all -> trAll = "$n из $all" }
                 val saved = withContext(Dispatchers.IO) { trCache.load() }
                 trSaved.putAll(saved)
                 sentences.forEach { st -> (saved[st.plain] ?: saved[st.text])?.let { sentTr[st.id] = it } }
@@ -2043,6 +2063,85 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
     }
 }
 
+/**
+ * «Весь текст» (⋮ menu, note 20261207-040240): the lesson as plain text to copy or edit. «Сохранить» rewrites the lesson
+ * like the AI cleanup (backup first; unchanged sentences keep translation and audio time, new ones have none);
+ * «Исправить с ИИ» cleans the text in the field (saved only by «Сохранить»); «Перевести заново» translates every
+ * sentence of the saved lesson again.
+ */
+@Composable
+fun FullTextDialog(s: ReaderSession) {
+    if (!s.fullTextOpen) return
+    val orig = remember { s.fullText() }
+    var text by remember { mutableStateOf(orig) }
+    var aiBusy by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+    val changed = text.trim() != orig.trim()
+    val editable = !s.local
+    fun close() { if (aiBusy == null) s.fullTextOpen = false }
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = { close() },
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
+    ) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+            Column(
+                Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { close() }) { Icon(Icons.Filled.Close, contentDescription = "Закрыть") }
+                    Text("Весь текст", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                    if (editable) androidx.compose.material3.Button(
+                        onClick = { s.saveEditedText(text); s.fullTextOpen = false },
+                        enabled = changed && aiBusy == null && text.isNotBlank(),
+                    ) { Text("Сохранить") }
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        clip.setText(androidx.compose.ui.text.AnnotatedString(text))
+                        s.app.say("Текст скопирован")
+                    }) { Text("Копировать всё") }
+                    if (editable) OutlinedButton(
+                        enabled = aiBusy == null && text.isNotBlank(),
+                        onClick = {
+                            if (!s.app.useGemini) { s.app.say("Для ИИ включите его: Настройки → Перевод и ИИ"); return@OutlinedButton }
+                            aiBusy = "…"
+                            scope.launch {
+                                try {
+                                    text = s.aiCleanText(text) { aiBusy = it }
+                                    s.app.say("ИИ почистил текст — проверьте и сохраните")
+                                } catch (e: Throwable) {
+                                    AppLog.error("reader", "Весь текст: исправить с ИИ", e)
+                                    s.app.sayLong("ИИ не смог: ${e.message}")
+                                } finally { aiBusy = null }
+                            }
+                        },
+                    ) { Text(aiBusy?.let { "ИИ: $it" } ?: "Исправить с ИИ") }
+                    OutlinedButton(
+                        enabled = !changed && aiBusy == null && s.trAll == null,
+                        onClick = { s.translateAll(force = true); s.fullTextOpen = false },
+                    ) { Text(s.trAll?.let { "Перевожу: $it" } ?: "Перевести заново") }
+                }
+                Text(
+                    when {
+                        !editable -> "Книга на телефоне: текст можно скопировать, править нельзя."
+                        changed -> "Сохранить: урок перепишется. Неизменённые предложения сохранят перевод и время аудио, " +
+                            "у новых перевода не будет — после сохранения «Перевести заново». Копия старого — в резервных копиях."
+                        else -> "Абзацы разделены пустой строкой, «# » в начале — заголовок."
+                    },
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    text, { text = it }, Modifier.fillMaxWidth().weight(1f),
+                    readOnly = !editable || aiBusy != null,
+                    textStyle = MaterialTheme.typography.bodyLarge,
+                )
+            }
+        }
+    }
+}
+
 /** Window to correct a sentence and its translation; saving writes them into the lesson on LingQ. */
 @Composable
 fun SentenceEditDialog(s: ReaderSession) {
@@ -2287,6 +2386,12 @@ fun ReaderActions(state: AppState, s: ReaderSession) {
             enabled = !s.levelBusy,
             onClick = { menu = false; s.detectLevel() },
         )
+        DropdownMenuItem(
+            text = { Text("Весь текст…") },
+            leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+            enabled = s.paragraphs != null && s.aiClean == null,
+            onClick = { menu = false; s.fullTextOpen = true },
+        )
         if (!s.local) DropdownMenuItem(
             text = { Text(s.aiClean?.let { "ИИ обрабатывает текст: $it" } ?: "Обработать текст с ИИ…") },
             leadingIcon = { Icon(AppIcons.AutoFix, contentDescription = null) },
@@ -2506,6 +2611,7 @@ fun ReaderProgress(s: ReaderSession) {
 fun ReaderScreen(s: ReaderSession) {
     LaunchedEffect(s) { if (s.paragraphs == null) s.load() }
     SentenceEditDialog(s)
+    FullTextDialog(s)
     if (s.askAiClean) androidx.compose.material3.AlertDialog(
         onDismissRequest = { s.askAiClean = false },
         icon = { Icon(AppIcons.AutoFix, contentDescription = null) },

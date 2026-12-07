@@ -59,6 +59,8 @@ Platform-specific things (APK updates, iPad gestures) are not listed.
   book_N.json; delete removes the book files (the PDF too when unused). Library: section «PDF-книги на телефоне»
   (tile marked PDF, long press = rename / delete).
 
+- android v1.186 «Весь текст» (reader ⋮ menu): full-screen window with the lesson as plain text (paragraphs split by an empty line, "# " = heading): «Копировать всё»; editing + «Сохранить» rewrites the lesson like «Обработать текст с ИИ» (backup, unchanged sentences keep translation / audio time, fix split, word notes remapped); «Исправить с ИИ» cleans the text in the field with the import cleanup prompt (saved only by «Сохранить»); «Перевести заново» translates every sentence again (also those with a translation). Local books: copy only.
+
 ## To do on Android
 - web v1.93 -> android: EPUB pictures at import (web/src/importer/sources.ts chapterPics/anchorPics, bookpics.ts): Android skips images (Sources.kt:62). Port extraction + display; in server mode store them under pics/<lang>_<id>/ like the web.
 
