@@ -265,6 +265,16 @@ object Anki {
         voice(app, id)
     }
 
+    /** Every card voiced again (another voice or model was chosen in Settings → Озвучка). */
+    fun revoice(app: AppState, id: Long) {
+        if (busy != null) return app.say("Подождите: идёт озвучка")
+        if (sounding(id)) AudioEngine.stop()
+        update(app.ctx, id) { d -> d.copy(cards = d.cards.map { it.copy(ruFile = "", deFile = "") }) }
+        deckDir(app.ctx, id).listFiles()?.forEach { if (it.name.endsWith(".audio")) it.delete() }
+        AppLog.add("anki", "Колода $id: переозвучка (${ttsSummary(app.prefs)})")
+        voice(app, id)
+    }
+
     fun deleteCard(ctx: Context, id: Long, i: Int) {
         update(ctx, id) { d -> d.copy(cards = d.cards.filterIndexed { j, _ -> j != i }) }
         cleanFiles(ctx, id)

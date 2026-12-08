@@ -211,6 +211,7 @@ fun AnkiDeckScreen(state: AppState, id: Long) {
     var editIndex by remember { mutableStateOf(-1) }
     var editRu by remember { mutableStateOf("") }
     var editDe by remember { mutableStateOf("") }
+    var askRevoice by remember { mutableStateOf(false) }
     LaunchedEffect(sounding, pc) { if (sounding && pc >= 0) listState.animateScrollToItem(pc) }
     if (d == null) {
         Text("Колода не найдена")
@@ -251,7 +252,10 @@ fun AnkiDeckScreen(state: AppState, id: Long) {
             }
         }
 
-        TextButton(onClick = { showSettings = !showSettings }) { Text("Паузы и порядок") }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = { showSettings = !showSettings }) { Text("Паузы и порядок") }
+            TextButton(onClick = { askRevoice = true }, enabled = busy == null && d.cards.isNotEmpty()) { Text("Переозвучить") }
+        }
         if (showSettings) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Пауза после русского: ${ruSec.roundToInt()} с", style = MaterialTheme.typography.bodyMedium)
@@ -339,6 +343,20 @@ fun AnkiDeckScreen(state: AppState, id: Long) {
         }
     }
 
+    if (askRevoice) {
+        AlertDialog(
+            onDismissRequest = { askRevoice = false },
+            title = { Text("Переозвучить колоду?") },
+            text = {
+                Text(
+                    "Все ${d.cards.size} карточек озвучатся заново голосом из Настроек → Озвучка: ${ttsSummary(state.prefs)}. " +
+                        "Старый звук удалится.",
+                )
+            },
+            confirmButton = { TextButton(onClick = { askRevoice = false; Anki.revoice(state, id) }) { Text("Переозвучить") } },
+            dismissButton = { TextButton(onClick = { askRevoice = false }) { Text("Отмена") } },
+        )
+    }
     if (showAdd) {
         ImportDialog(
             state, withName = false,
@@ -389,7 +407,7 @@ private fun BusyCard(text: String) {
 /** The import form as a full-screen dialog; [withName] = «Новая колода» (with the name field), else «Добавить карточки». */
 @Composable
 private fun ImportDialog(state: AppState, withName: Boolean, onDismiss: () -> Unit, onSubmit: (String, String) -> Unit) {
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize()) {
             ImportForm(state, withName, onDismiss, onSubmit)
         }
