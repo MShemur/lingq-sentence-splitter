@@ -407,7 +407,7 @@ private fun BusyCard(text: String) {
 /** The import form as a full-screen dialog; [withName] = «Новая колода» (with the name field), else «Добавить карточки». */
 @Composable
 private fun ImportDialog(state: AppState, withName: Boolean, onDismiss: () -> Unit, onSubmit: (String, String) -> Unit) {
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    PageDialog(onDismiss) {
         Surface(Modifier.fillMaxSize()) {
             ImportForm(state, withName, onDismiss, onSubmit)
         }
@@ -441,7 +441,7 @@ private fun ImportForm(state: AppState, withName: Boolean, onDismiss: () -> Unit
     )
     val busy = Anki.busy
     Column(
-        Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(16.dp),
+        Modifier.fillMaxSize().imePadding().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

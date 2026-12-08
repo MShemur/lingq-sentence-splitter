@@ -156,9 +156,9 @@ fun SettingsRoot(state: AppState) {
 /** Settings → Озвучка as a full-screen page over the settings list (a Dialog, so no new Screen entry is needed). */
 @Composable
 fun TtsDialog(state: AppState, onClose: () -> Unit) {
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    PageDialog(onClose) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            Column(Modifier.fillMaxSize()) {
                 Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") }
                     Text("Озвучка", style = MaterialTheme.typography.titleLarge)

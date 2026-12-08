@@ -2081,13 +2081,10 @@ fun FullTextDialog(s: ReaderSession) {
     val changed = text.trim() != orig.trim()
     val editable = !s.local
     fun close() { if (aiBusy == null) s.fullTextOpen = false }
-    androidx.compose.ui.window.Dialog(
-        onDismissRequest = { close() },
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false, decorFitsSystemWindows = false),
-    ) {
+    PageDialog({ close() }, dismissOnClickOutside = false) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             Column(
-                Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 8.dp),
+                Modifier.fillMaxSize().imePadding().padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
