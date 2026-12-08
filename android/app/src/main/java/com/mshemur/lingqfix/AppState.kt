@@ -47,6 +47,9 @@ sealed interface Screen {
     class Check(val session: CheckSession) : Screen
 
     data object ReaderCourses : Screen
+    /** Tab «Анки»: the decks; [AnkiDeck] = one deck (its cards and its player). */
+    data object Anki : Screen
+    class AnkiDeck(val id: Long) : Screen
     data object Bookmarks : Screen
     class Chat(val session: ChatSession) : Screen
     class Reader(val session: ReaderSession) : Screen
@@ -475,6 +478,11 @@ class AppState(val ctx: Context) {
     /** Mini player: the player tab on the lesson that is sounding (also after the app screen was recreated). */
     fun openSounding() {
         val k = AudioEngine.key
+        if (isAnkiKey(k)) {
+            switchTab(Screen.Anki)
+            k?.split(':')?.getOrNull(1)?.toLongOrNull()?.let { go(Screen.AnkiDeck(it)) }
+            return
+        }
         if (isPodKey(k)) {
             // the episode in the player tab: its session is made again when the app was recreated
             if (player?.audioKey != k) Pod.current()?.let { ep -> player = podSession(this, ep).apply { sentenceAtBottom = true } }

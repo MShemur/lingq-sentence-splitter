@@ -291,6 +291,53 @@ object Tts {
         }
     }
 
+    /**
+     * Anki decks: [text] spoken in [lang] into the file [out] with the voice of the settings (a cloud voice through its
+     * cache; without its key or with the system voice: the system engine writes a WAV). Throws when it fails.
+     */
+    suspend fun renderTo(app: AppState, text: String, lang: String, out: File) {
+        val clean = text.replace("*", "").trim()
+        val p = app.prefs
+        val provider = p.ttsProvider
+        val key = keyOf(p, provider)
+        if (provider in CLOUD && key.isNotBlank()) {
+            withContext(Dispatchers.IO) { cloudFile(app, provider, key, clean, p.ttsRate).copyTo(out, overwrite = true) }
+            return
+        }
+        val t = withContext(Dispatchers.Main) { fileEngine(app.ctx) }
+        val id = "f" + System.nanoTime()
+        kotlinx.coroutines.suspendCancellableCoroutine<Unit> { c ->
+            t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) {}
+                override fun onDone(utteranceId: String?) { if (utteranceId == id && c.isActive) c.resumeWith(Result.success(Unit)) }
+                @Deprecated("Deprecated in Java")
+                override fun onError(utteranceId: String?) {
+                    if (utteranceId == id && c.isActive) c.resumeWith(Result.failure(ApiException("системный голос не записал фразу")))
+                }
+            })
+            t.setLanguage(Locale.forLanguageTag(lang))
+            t.setSpeechRate(p.ttsRate)
+            if (t.synthesizeToFile(clean, null, out, id) != TextToSpeech.SUCCESS && c.isActive) {
+                c.resumeWith(Result.failure(ApiException("системный голос не записал фразу")))
+            }
+        }
+    }
+
+    /** System engine kept for [renderTo] (separate from the one that speaks aloud). */
+    private var fileTts: TextToSpeech? = null
+
+    private suspend fun fileEngine(ctx: android.content.Context): TextToSpeech {
+        fileTts?.let { return it }
+        return kotlinx.coroutines.suspendCancellableCoroutine { c ->
+            val holder = arrayOfNulls<TextToSpeech>(1)
+            holder[0] = TextToSpeech(ctx.applicationContext) { st ->
+                val t = holder[0]
+                if (st == TextToSpeech.SUCCESS && t != null) { fileTts = t; if (c.isActive) c.resumeWith(Result.success(t)) }
+                else { t?.shutdown(); if (c.isActive) c.resumeWith(Result.failure(ApiException("системный синтез речи недоступен"))) }
+            }
+        }
+    }
+
     fun stop() = onMain {
         gen++
         job?.cancel()

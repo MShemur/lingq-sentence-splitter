@@ -210,7 +210,7 @@ object AudioEngine {
                 val k = item?.mediaId ?: return
                 queueIndex = p.currentMediaItemIndex
                 if (k == key) return
-                key?.let { old -> appCtx?.let { prefs(it).edit().putLong("pos.$old", 0L).apply() } }   // finished: next time from the start
+                key?.takeIf { !isAnkiKey(it) }?.let { old -> appCtx?.let { prefs(it).edit().putLong("pos.$old", 0L).apply() } }   // finished: next time from the start
                 key = k
                 title = item.mediaMetadata.title?.toString().orEmpty()
                 image = item.mediaMetadata.artworkUri?.toString().orEmpty()
@@ -218,7 +218,7 @@ object AudioEngine {
                 clearLoop(); stopAt = -1
                 duration = 0
                 AppLog.add("audio", "Дальше в очереди: $k")
-                if (!isPodKey(k)) onListen?.invoke(k, title, image, item.localConfiguration?.uri?.toString().orEmpty())
+                if (!isPodKey(k) && !isAnkiKey(k)) onListen?.invoke(k, title, image, item.localConfiguration?.uri?.toString().orEmpty())
                 onTrack?.invoke(k)
             }
 
@@ -272,24 +272,28 @@ object AudioEngine {
         .build()
 
     /** "Слушать все": the lessons one after another, the first from [startMs]. */
-    fun loadQueue(ctx: Context, tracks: List<Track>, startMs: Long) {
+    fun loadQueue(ctx: Context, tracks: List<Track>, startMs: Long, startIndex: Int = 0) {
         if (tracks.isEmpty()) return
+        val at = startIndex.coerceIn(0, tracks.size - 1)
         val p = get(ctx)
         save()
-        key = tracks[0].key
-        title = tracks[0].title
-        image = tracks[0].image
+        key = tracks[at].key
+        title = tracks[at].title
+        image = tracks[at].image
         error = null
         clearLoop(); stopAt = -1
         duration = 0
         position = startMs
-        p.setMediaItems(tracks.map { item(it) }, 0, startMs)
-        queueSize = tracks.size; queueIndex = 0
+        p.setMediaItems(tracks.map { item(it) }, at, startMs)
+        queueSize = tracks.size; queueIndex = at
         p.prepare()
         connect(ctx)
-        AppLog.add("audio", "Очередь: ${tracks.size} уроков")
-        tracks[0].let { onListen?.invoke(it.key, it.title, it.image, it.url) }
+        AppLog.add("audio", "Очередь: ${tracks.size} " + if (isAnkiKey(tracks[0].key)) "кусков колоды" else "уроков")
+        tracks[at].let { if (!isAnkiKey(it.key)) onListen?.invoke(it.key, it.title, it.image, it.url) }
     }
+
+    /** Jumps to item [i] of the queue (Anki: the card's Russian part). */
+    fun seekToItem(i: Int) { player?.let { if (i in 0 until it.mediaItemCount) { waitingGap = false; it.seekTo(i, 0) } } }
 
     fun nextTrack() { player?.let { if (it.hasNextMediaItem()) it.seekToNextMediaItem() } }
     fun prevTrack() { player?.let { if (it.hasPreviousMediaItem()) it.seekToPreviousMediaItem() } }
@@ -376,7 +380,7 @@ object AudioEngine {
     }
 
     private fun save() {
-        val k = key ?: return
+        val k = key?.takeIf { !isAnkiKey(it) } ?: return
         val c = appCtx ?: return
         lastSave = System.currentTimeMillis()
         prefs(c).edit().putLong("pos.$k", player?.currentPosition ?: position).apply()

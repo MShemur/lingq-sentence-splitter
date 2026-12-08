@@ -212,7 +212,7 @@ fun App(state: AppState) {
                 when (screen) {
                     is Screen.Reader -> if (!book) ReaderBottomBar(screen.session) else Unit
                     Screen.Player -> if (state.player == null) MainTabs(state, screen) else Unit
-                    Screen.ReaderCourses -> Column { MiniPlayer(state); MainTabs(state, screen) }
+                    Screen.ReaderCourses, Screen.Anki -> Column { MiniPlayer(state); MainTabs(state, screen) }
                     is Screen.Podcasts -> if (state.stack.size == 1) Column { MiniPlayer(state); MainTabs(state, screen) } else MiniPlayer(state)
                     is Screen.Chat, is Screen.Import -> {}
                     else -> MiniPlayer(state)
@@ -260,6 +260,8 @@ fun App(state: AppState) {
                 androidx.compose.runtime.SideEffect { lastDepth = depth }
                 when (screen) {
                     Screen.ReaderCourses -> LibraryScreen(state)
+                    Screen.Anki -> AnkiScreen(state)
+                    is Screen.AnkiDeck -> AnkiDeckScreen(state, screen.id)
                     is Screen.Reader -> ReaderScreen(screen.session)
                     is Screen.Chat -> ChatScreen(screen.session)
                     Screen.Bookmarks -> BookmarksScreen(state)
@@ -356,6 +358,7 @@ private fun MainTabs(state: AppState, screen: Screen) {
             TabItem(screen == Screen.ReaderCourses, Icons.Filled.Home, "Библиотека") { state.switchTab(Screen.ReaderCourses, fromTab = true) }
             TabItem(screen == Screen.Player, AppIcons.Headphones, "Плеер") { state.switchTab(Screen.Player, fromTab = true) }
             TabItem(pods, AppIcons.Podcasts, "Подкасты") { if (!pods) state.switchTab(Screen.Podcasts(state.podcastTab()), fromTab = true) }
+            TabItem(screen == Screen.Anki, AppIcons.Cards, "Анки") { state.switchTab(Screen.Anki, fromTab = true) }
         }
     }
 }
@@ -387,6 +390,8 @@ internal fun androidx.compose.foundation.layout.RowScope.TabItem(
 
 private fun titleOf(state: AppState, s: Screen): String = when (s) {
     Screen.ReaderCourses -> "Библиотека · ${state.lang}"
+    Screen.Anki -> "Анки"
+    is Screen.AnkiDeck -> Anki.deck(s.id)?.name ?: "Колода"
     is Screen.Reader -> s.session.title
     is Screen.Chat -> s.session.title
     Screen.Bookmarks -> "Закладки"

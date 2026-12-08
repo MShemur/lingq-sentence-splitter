@@ -61,6 +61,8 @@ Platform-specific things (APK updates, iPad gestures) are not listed.
 
 - android v1.186 «Весь текст» (reader ⋮ menu): full-screen window with the lesson as plain text (paragraphs split by an empty line, "# " = heading): «Копировать всё»; editing + «Сохранить» rewrites the lesson like «Обработать текст с ИИ» (backup, unchanged sentences keep translation / audio time, fix split, word notes remapped); «Исправить с ИИ» cleans the text in the field with the import cleanup prompt (saved only by «Сохранить»); «Перевести заново» translates every sentence again (also those with a translation). Local books: copy only.
 
+- android v1.189 tab «Анки» (Anki.kt, AnkiScreen.kt): decks of audio cards (Russian sentence + German one) to listen to in headphones. Import: pasted text "ru line / de line" (pause tags <break .../> skipped), any other text -> the AI splits it into sentences and translates the missing side. Every sentence is voiced on its own with the TTS voice of the settings and kept on the device. «Play» on a deck: optional intro (all German sentences in a row), then per card RU, pause (default 5 s), DE, pause (2 s), via the normal player queue (background, headphones). Deck screen: cards list (sounding card highlighted, tap = play from there, long press = edit / delete), prev / next card, pause sliders, «Озвучить оставшиеся», «Добавить карточки»; decks: rename / delete.
+
 ## To do on Android
 - web v1.93 -> android: EPUB pictures at import (web/src/importer/sources.ts chapterPics/anchorPics, bookpics.ts): Android skips images (Sources.kt:62). Port extraction + display; in server mode store them under pics/<lang>_<id>/ like the web.
 
