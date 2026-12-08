@@ -9,6 +9,7 @@ import { dict } from '../../server/dict'
 import { files } from '../../server/files'
 import { uploads } from '../../server/uploads'
 import { maybeCleanAudio } from '../../server/cleanup'
+import { googleAuth } from '../../server/google'
 
 type Handler = (req: Request, env: Env, path: string, url: URL) => Promise<Response | null>
 
@@ -29,6 +30,9 @@ export const onRequest = async (ctx: { request: Request; env: Env; waitUntil: (p
     if (!(env.SERVER_TOKEN ?? '').trim()) return fail(503, 'На сервере не задан секрет SERVER_TOKEN (или сайт не пересобран).')
     if (!env.DB) return fail(503, 'На сервере не подключена база D1 с именем DB.')
     if (!env.MEDIA) return fail(503, 'На сервере не подключено хранилище R2 с именем MEDIA.')
+    // «Войти через Google»: gives the token, so it is asked without one
+    const login = await googleAuth(request, env, p)
+    if (login) return login
     if (!authOk(request, env)) return fail(401, 'Invalid token.')
 
     await ensureSchema(env)

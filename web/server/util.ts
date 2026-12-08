@@ -6,6 +6,9 @@ export interface Env {
   DB: D1Database
   MEDIA: R2Bucket
   SERVER_TOKEN: string
+  /** «Войти через Google» (server/google.ts): the web OAuth client id and the account(s) let in. */
+  GOOGLE_CLIENT_ID?: string
+  ALLOWED_EMAIL?: string
 }
 
 // Our ids start here so they never collide with LingQ ids cached on the devices.

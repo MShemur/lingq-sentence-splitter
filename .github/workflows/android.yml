@@ -65,6 +65,14 @@ jobs:
           fi
           exit $st
 
+      - name: Signing key fingerprint
+        env:
+          SIGNING_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        # SHA-1 of the release key (public): needed for the "Android" OAuth client of «Войти через Google»
+        run: |
+          fp=$(keytool -list -v -keystore android/app/signing/release.p12 -storetype PKCS12 -storepass "$SIGNING_PASSWORD" -alias lingqfix 2>/dev/null | grep -E "^\s*SHA1:" | head -1 | sed 's/.*SHA1: *//')
+          echo "::notice::Signing key SHA-1: $fp"
+
       - name: Rename
         run: cp android/app/build/outputs/apk/release/app-release.apk "lingq-fix-$VERSION_NAME.apk"
 

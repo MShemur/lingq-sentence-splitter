@@ -1,5 +1,5 @@
 // Settings: a list of sections, each opens its own page. Every change is saved at once. Port of Settings.kt.
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { Icon, type IconName } from '../icons'
 import { back, errorText, go, loadCourses, loadRecent, say } from '../app'
 import { prefs, trLang, useGemini } from '../settings'
@@ -8,6 +8,7 @@ import { keysNote, lastSync, setSyncPass, syncError, syncNow, syncRunning } from
 
 import { Prompts } from '../prompts'
 import * as api from '../lingq'
+import { renderGoogleButton } from '../googleLogin'
 import * as gemini from '../gemini'
 import { Chip, Dialog, IconButton, ListItem, Loading, SecretField, Spinner, TextField, TopBar } from '../ui'
 import { FACES, HIGHLIGHTS, KEEP_AWAKE, READER_THEMES, darkPage, grainImage, highlightColors, highlightOf, themeOf } from '../readerLook'
@@ -28,6 +29,18 @@ function Page({ title, children }: { title: string; children: preact.ComponentCh
 }
 
 const Hint = ({ children }: { children: preact.ComponentChildren }) => <p class="hint">{children}</p>
+
+/** «Войти через Google»: fills the server token (shown only when the server has Google login set up). */
+function GoogleLogin() {
+  const box = useRef<HTMLDivElement>(null)
+  const [shown, setShown] = useState(false)
+  useEffect(() => {
+    if (!box.current) return
+    renderGoogleButton(box.current, (err) => say(err ?? 'Вход выполнен, токен сервера сохранён'))
+      .then(setShown, () => setShown(false))
+  }, [])
+  return <div ref={box} class="google-login" style={shown ? { margin: '8px 0' } : undefined} />
+}
 
 /** Small primary header of a group of settings rows. */
 const Group = ({ children }: { children: preact.ComponentChildren }) => <div class="settings-group">{children}</div>
@@ -132,6 +145,7 @@ export function SettingsLingq() {
         <Chip label="LingQ" selected={!server} onClick={() => setSource('lingq')} />
         <Chip label="Свой сервер" selected={server} onClick={() => setSource('server')} />
       </div>
+      <GoogleLogin />
       <SecretField label="Токен сервера" value={prefs.srvToken.value} onInput={(v) => { prefs.srvToken.value = v.trim() }} />
       <button class="btn text" type="button" disabled={checking} onClick={() => void check()}>{checking ? 'Проверяю…' : 'Проверить'}</button>
       <Hint>

@@ -45,6 +45,9 @@ Restore a lesson: `python lingq_fix_splits.py --restore runs/<stamp>/backup/<les
 Replaces LingQ (switch «Источник уроков» in both apps; LingQ stays the second option). Plan and status: `SERVER_PLAN.md`.
 - Cloudflare Pages Functions under `/srv`, same project as the web app; D1 binding `DB`, R2 binding `MEDIA`, secret `SERVER_TOKEN`
   (optional `GEMINI_API_KEY` for server-side translation and dictionary variants).
+- «Войти через Google» (`web/server/google.ts`, `GoogleLogin.kt`, `web/src/googleLogin.ts`): Pages variables `GOOGLE_CLIENT_ID`
+  (web OAuth client) and `ALLOWED_EMAIL`; the server checks the Google ID token and answers `SERVER_TOKEN`. The Android OAuth
+  client needs the release key SHA-1 (CI prints it as a notice in the build run).
 - `/srv/api/...` answers the same paths and JSON as the LingQ API the apps use (`LingqApi.kt`, `web/src/lingq.ts`), so the
   apps only switch base URL and token. Our ids start at 900000000. `/srv/media/<key>` is public (unguessable keys) for players;
   `/srv/api/files/<path>` is a private file store (PDF books `pdf/...`, book pictures `pics/...`). Dictionary: `/srv/api/dict/`.

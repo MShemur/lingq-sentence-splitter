@@ -59,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.FilterChip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -369,6 +370,22 @@ fun SettingsLingq(state: AppState) {
             state.applyPrefs { this.backend = b }
         }
         if (backend == "server") {
+            val ctx = LocalContext.current
+            OutlinedButton(onClick = {
+                srvNote = "Вход через Google…"
+                scope.launch {
+                    srvNote = try {
+                        val t = GoogleLogin.signIn(ctx, state.prefs.srvUrl)
+                        srv = t; state.applyPrefs { this.srvToken = t }
+                        "Вход выполнен, токен сервера сохранён"
+                    } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        AppLog.error("app", "Вход через Google", e)
+                        if (e is androidx.credentials.exceptions.GetCredentialCancellationException) null
+                        else e.message ?: e.javaClass.simpleName
+                    }
+                }
+            }) { Text("Войти через Google") }
             SecretField(srv, "Токен сервера", "LangUp: токен сервера") { srv = it; state.applyPrefs { this.srvToken = it } }
             OutlinedButton(onClick = {
                 srvNote = "Проверяю…"
