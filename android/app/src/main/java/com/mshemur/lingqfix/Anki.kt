@@ -23,8 +23,11 @@ import java.security.MessageDigest
 // filesDir/anki/<deck id>/<sha1>.audio; decks in filesDir/anki/decks.json. Playback is a queue of the normal player
 // (AudioEngine.loadQueue: background, headphone buttons, lock screen) with keys "anki:<deck>:<card>:<part>".
 
-/** One card: [ru] and its version in the deck language [de]; [ruFile] / [deFile] = voiced file names ("" = not yet). */
-data class AnkiCard(val ru: String, val de: String, val ruFile: String = "", val deFile: String = "") {
+/**
+ * One card: [ru] and its version in the deck language [de]; [ruFile] / [deFile] = voiced file names ("" = not yet).
+ * [level]: how well it is known, set by the user (0 = not rated, 1 = не знаю, 2 = изучаю, 3 = знаю).
+ */
+data class AnkiCard(val ru: String, val de: String, val ruFile: String = "", val deFile: String = "", val level: Int = 0) {
     val voiced get() = ruFile.isNotEmpty() && deFile.isNotEmpty()
 }
 
@@ -40,6 +43,12 @@ data class AnkiDeck(
 }
 
 fun isAnkiKey(k: String?): Boolean = k?.startsWith("anki:") == true
+
+/** A pause item of a deck queue (silence after a sentence). */
+fun isAnkiPause(k: String?): Boolean = isAnkiKey(k) && (k!!.endsWith(":p1") || k.endsWith(":p2"))
+
+/** Names of [AnkiCard.level] 1..3. */
+val ANKI_LEVELS = listOf("Не знаю", "Изучаю", "Знаю")
 
 object Anki {
     val decks = mutableStateListOf<AnkiDeck>()
@@ -73,7 +82,7 @@ object Anki {
                 o.getLong("id"), o.optString("name"),
                 (0 until cs.length()).map { j ->
                     val c = cs.getJSONObject(j)
-                    AnkiCard(c.optString("ru"), c.optString("de"), c.optString("ruFile"), c.optString("deFile"))
+                    AnkiCard(c.optString("ru"), c.optString("de"), c.optString("ruFile"), c.optString("deFile"), c.optInt("level"))
                 },
                 o.optInt("pauseRu", 5000), o.optInt("pauseDe", 2000), o.optBoolean("intro", true), o.optString("lang", "de"),
             )
@@ -90,7 +99,7 @@ object Anki {
                         "cards",
                         JSONArray().apply {
                             d.cards.forEach { c ->
-                                put(JSONObject().put("ru", c.ru).put("de", c.de).put("ruFile", c.ruFile).put("deFile", c.deFile))
+                                put(JSONObject().put("ru", c.ru).put("de", c.de).put("ruFile", c.ruFile).put("deFile", c.deFile).put("level", c.level))
                             }
                         },
                     ),
@@ -259,7 +268,7 @@ object Anki {
     fun editCard(app: AppState, id: Long, i: Int, ru: String, de: String) {
         update(app.ctx, id) { d ->
             d.copy(cards = d.cards.mapIndexed { j, c ->
-                if (j != i) c else AnkiCard(ru.trim(), de.trim(), if (ru.trim() == c.ru) c.ruFile else "", if (de.trim() == c.de) c.deFile else "")
+                if (j != i) c else AnkiCard(ru.trim(), de.trim(), if (ru.trim() == c.ru) c.ruFile else "", if (de.trim() == c.de) c.deFile else "", c.level)
             })
         }
         voice(app, id)
@@ -273,6 +282,26 @@ object Anki {
         deckDir(app.ctx, id).listFiles()?.forEach { if (it.name.endsWith(".audio")) it.delete() }
         AppLog.add("anki", "Колода $id: переозвучка (${ttsSummary(app.prefs)})")
         voice(app, id)
+    }
+
+    /** Знаю / изучаю / не знаю for card [i] (0 = no rating). */
+    fun setLevel(ctx: Context, id: Long, i: Int, level: Int) =
+        update(ctx, id) { d -> d.copy(cards = d.cards.mapIndexed { j, c -> if (j == i) c.copy(level = level) else c }) }
+
+    /** Shuffles ([shuffle]) or reverses the cards; a deck sounding goes on from the same card in the new order. */
+    fun reorder(app: AppState, id: Long, shuffle: Boolean) {
+        val d = deck(id) ?: return
+        if (d.cards.size < 2) return
+        val here = sounding(id)
+        val wasPlaying = here && AudioEngine.playing
+        val cur = if (here) d.cards.getOrNull(playingCard) else null
+        val cards = if (shuffle) d.cards.shuffled() else d.cards.reversed()
+        update(app.ctx, id) { it.copy(cards = cards) }
+        AppLog.add("anki", "Колода $id: " + if (shuffle) "перемешана" else "обратный порядок")
+        if (here) {
+            if (wasPlaying) play(app, id, cur?.let { cards.indexOf(it) } ?: -1, introPlaying)
+            else AudioEngine.stop()
+        }
     }
 
     fun deleteCard(ctx: Context, id: Long, i: Int) {
@@ -309,8 +338,14 @@ object Anki {
         return f
     }
 
-    /** Plays deck [id] from card [from] (-1 = from the German intro, when the deck has it). */
-    fun play(app: AppState, id: Long, from: Int = -1) {
+    /** The queue now has the German intro (it may be on for one play while the deck setting is off). */
+    private var introPlaying = false
+
+    /**
+     * Plays deck [id] from card [from] (-1 = from the start: the German intro, when it is played).
+     * [intro]: play the intro (null = as the deck is set; the «все немецкие подряд» line passes true).
+     */
+    fun play(app: AppState, id: Long, from: Int = -1, intro: Boolean? = null) {
         val d = deck(id) ?: return
         val ctx = app.ctx
         val dir = deckDir(ctx, id)
@@ -319,7 +354,9 @@ object Anki {
         val tracks = mutableListOf<AudioEngine.Track>()
         val title = d.name
         fun url(name: String) = Uri.fromFile(File(dir, name)).toString()
-        if (d.intro) ready.forEach { (i, c) ->
+        val withIntro = intro ?: d.intro
+        introPlaying = withIntro
+        if (withIntro) ready.forEach { (i, c) ->
             tracks += AudioEngine.Track("anki:$id:$i:intro", url(c.deFile), "$title · все подряд", "", "Анки")
         }
         val pRu = Uri.fromFile(silence(ctx, d.pauseRu)).toString()
@@ -349,6 +386,23 @@ object Anki {
 
     /** The deck is the one in the player now (not replaced by a lesson). */
     fun sounding(id: Long) = playingDeck == id && isAnkiKey(AudioEngine.key) && AudioEngine.key?.split(':')?.getOrNull(1) == id.toString()
+
+    /**
+     * Headphone buttons in a deck: sentence by sentence, pauses skipped. Back restarts the sentence, or in its first 2 s
+     * (and in the pause after it) goes to the sentence before.
+     */
+    fun headStep(by: Int) {
+        val k = AudioEngine.key ?: return
+        val cur = queue.indexOf(k)
+        if (cur < 0) return
+        fun voice(i: Int) = !isAnkiPause(queue[i])
+        val to = if (by > 0) (cur + 1 until queue.size).firstOrNull { voice(it) }
+        else if (voice(cur) && AudioEngine.nowMs() > 2000) cur
+        else if (!voice(cur)) (cur - 1 downTo 0).firstOrNull { voice(it) }
+        else (cur - 1 downTo 0).firstOrNull { voice(it) } ?: cur
+        AppLog.add("audio", "Кнопка: " + if (by > 0) "следующее предложение" else if (to == cur) "предложение сначала" else "предыдущее предложение")
+        AudioEngine.seekToItem(to ?: return)
+    }
 
     /** Next / previous card of the deck playing (from its Russian part). */
     fun step(by: Int) {

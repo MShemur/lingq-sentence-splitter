@@ -213,7 +213,8 @@ class HeadsetKeys(private val ctx: Context) : MediaSession.Callback {
         val e = intent.getParcelableExtra<KeyEvent>(Intent.EXTRA_KEY_EVENT) ?: return false
         val code = e.keyCode
         // "next" on the headphones (Marshall: knob forward) = translation, if so set
-        if (code == KeyEvent.KEYCODE_MEDIA_NEXT && Prefs(ctx).nextKeyTranslate) {
+        val deck = isAnkiKey(AudioEngine.key)   // a deck: no translation, one press = play / pause at once
+        if (code == KeyEvent.KEYCODE_MEDIA_NEXT && !deck && Prefs(ctx).nextKeyTranslate) {
             if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) {
                 if (ListenTranslate.speaking) ListenTranslate.stopSpeaking() else ListenTranslate.speakCurrent(ctx)
             }
@@ -223,6 +224,14 @@ class HeadsetKeys(private val ctx: Context) : MediaSession.Callback {
             code != KeyEvent.KEYCODE_MEDIA_PLAY && code != KeyEvent.KEYCODE_MEDIA_PAUSE
         ) return false
         if (e.action != KeyEvent.ACTION_DOWN || e.repeatCount > 0) return true
+        if (deck) {
+            when (code) {
+                KeyEvent.KEYCODE_MEDIA_PLAY -> AudioEngine.play()
+                KeyEvent.KEYCODE_MEDIA_PAUSE -> AudioEngine.pause()
+                else -> AudioEngine.toggle()
+            }
+            return true
+        }
         val first = single
         if (first != null) {
             main.removeCallbacks(first); single = null

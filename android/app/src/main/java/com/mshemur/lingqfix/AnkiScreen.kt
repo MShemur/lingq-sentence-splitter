@@ -34,6 +34,8 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
@@ -193,7 +195,7 @@ fun AnkiScreen(state: AppState) {
 }
 
 /** One deck: the player, the pauses and order (collapsed), the cards. Tap = play from the card, long press = edit. */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun AnkiDeckScreen(state: AppState, id: Long) {
     Anki.ensure(state.ctx)   // opened from the mini player after a restart
@@ -212,7 +214,10 @@ fun AnkiDeckScreen(state: AppState, id: Long) {
     var editRu by remember { mutableStateOf("") }
     var editDe by remember { mutableStateOf("") }
     var askRevoice by remember { mutableStateOf(false) }
-    LaunchedEffect(sounding, pc) { if (sounding && pc >= 0) listState.animateScrollToItem(pc) }
+    var speedMenu by remember { mutableStateOf(false) }
+    if (speedMenu) SpeedSheet { speedMenu = false }
+    // item 0 of the list is the «все немецкие подряд» line
+    LaunchedEffect(sounding, pc) { if (sounding) listState.animateScrollToItem(pc + 1) }
     if (d == null) {
         Text("Колода не найдена")
         return
@@ -223,8 +228,11 @@ fun AnkiDeckScreen(state: AppState, id: Long) {
         Modifier.fillMaxSize().padding(horizontal = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // player: back, play / pause, forward (back and forward only while this deck sounds)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // player: shuffle, back, play / pause, forward, reverse (back and forward only while this deck sounds)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            IconButton(enabled = busy == null && d.cards.size > 1, onClick = { Anki.reorder(state, id, shuffle = true); state.say("Карточки перемешаны") }) {
+                Icon(AppIcons.Shuffle, contentDescription = "Перемешать")
+            }
             IconButton(enabled = sounding, onClick = { Anki.step(-1) }) {
                 Icon(AppIcons.SkipPrevious, contentDescription = "Предыдущая карточка")
             }
@@ -240,6 +248,9 @@ fun AnkiDeckScreen(state: AppState, id: Long) {
             IconButton(enabled = sounding, onClick = { Anki.step(1) }) {
                 Icon(AppIcons.SkipNext, contentDescription = "Следующая карточка")
             }
+            IconButton(enabled = busy == null && d.cards.size > 1, onClick = { Anki.reorder(state, id, shuffle = false); state.say("Порядок обратный") }) {
+                Icon(AppIcons.SwapVert, contentDescription = "Обратный порядок")
+            }
         }
         if (busy != null) {
             Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -252,8 +263,11 @@ fun AnkiDeckScreen(state: AppState, id: Long) {
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = { showSettings = !showSettings }) { Text("Паузы и порядок") }
+        Row {
+            TextButton(onClick = { showSettings = !showSettings }) { Text("Паузы") }
+            TextButton(onClick = { speedMenu = true }) {
+                Text("Скорость " + "%.2f".format(AudioEngine.speed).replace(",", ".").trimEnd('0').trimEnd('.') + "×")
+            }
             TextButton(onClick = { askRevoice = true }, enabled = busy == null && d.cards.isNotEmpty()) { Text("Переозвучить") }
         }
         if (showSettings) {
@@ -293,26 +307,36 @@ fun AnkiDeckScreen(state: AppState, id: Long) {
             }
         }
 
-        if (d.intro) {
-            val now = sounding && pc == -1
-            Text(
-                "Сначала звучат все немецкие предложения подряд",
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                    .background(
-                        if (now) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
-                        RoundedCornerShape(12.dp),
-                    )
-                    .padding(8.dp),
-            )
-        }
-
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth(),
             state = listState,
             verticalArrangement = Arrangement.spacedBy(4.dp),
             contentPadding = PaddingValues(vertical = 8.dp),
         ) {
+            // the German intro: all sentences of the deck in a row, without pauses
+            item {
+                val now = sounding && pc == -1
+                Column(
+                    Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            if (now) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                            RoundedCornerShape(12.dp),
+                        )
+                        .clickable { Anki.play(state, id, -1, intro = true) }
+                        .padding(12.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.size(8.dp))
+                        Text("Все немецкие предложения подряд", style = MaterialTheme.typography.bodyLarge)
+                    }
+                    Text(
+                        "${d.voiced} предложений без пауз, затем карточки" + if (d.intro) "" else " · при «Play» не звучит (Паузы)",
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline,
+                    )
+                }
+            }
             itemsIndexed(d.cards) { i, c ->
                 val active = sounding && pc == i
                 Column(
@@ -332,6 +356,12 @@ fun AnkiDeckScreen(state: AppState, id: Long) {
                     Text(c.de, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
                     if (!c.voiced) {
                         Text("не озвучено", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                    }
+                    if (c.level in 1..3) {
+                        Text(
+                            ANKI_LEVELS[c.level - 1], style = MaterialTheme.typography.labelSmall,
+                            color = when (c.level) { 1 -> MaterialTheme.colorScheme.error; 2 -> MaterialTheme.colorScheme.tertiary; else -> MaterialTheme.colorScheme.primary },
+                        )
                     }
                 }
             }
@@ -370,6 +400,17 @@ fun AnkiDeckScreen(state: AppState, id: Long) {
             title = { Text("Карточка") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // rating, saved at once; a second tap takes it off
+                    val level = d.cards.getOrNull(editIndex)?.level ?: 0
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ANKI_LEVELS.forEachIndexed { n, name ->
+                            FilterChip(
+                                selected = level == n + 1,
+                                onClick = { Anki.setLevel(state.ctx, id, editIndex, if (level == n + 1) 0 else n + 1) },
+                                label = { Text(name) },
+                            )
+                        }
+                    }
                     OutlinedTextField(
                         value = editRu, onValueChange = { editRu = it },
                         label = { Text("Русский") }, modifier = Modifier.fillMaxWidth(),

@@ -209,6 +209,7 @@ object AudioEngine {
             override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
                 val k = item?.mediaId ?: return
                 queueIndex = p.currentMediaItemIndex
+                p.setPlaybackSpeed(realSpeed(k))   // deck pauses keep their length at any speed
                 if (k == key) return
                 key?.takeIf { !isAnkiKey(it) }?.let { old -> appCtx?.let { prefs(it).edit().putLong("pos.$old", 0L).apply() } }   // finished: next time from the start
                 key = k
@@ -285,6 +286,7 @@ object AudioEngine {
         duration = 0
         position = startMs
         p.setMediaItems(tracks.map { item(it) }, at, startMs)
+        p.setPlaybackSpeed(realSpeed(tracks[at].key))
         queueSize = tracks.size; queueIndex = at
         p.prepare()
         connect(ctx)
@@ -316,9 +318,12 @@ object AudioEngine {
     fun playOnce(from: Long, to: Long) { clearLoop(); stopAt = to; seekTo(from); play() }
 
     fun setSpeed(ctx: Context, v: Float) {
-        speed = v; player?.setPlaybackSpeed(v)
+        speed = v; player?.setPlaybackSpeed(realSpeed(key))
         prefs(ctx).edit().putFloat("speed", v).apply()
     }
+
+    /** The speed for item [k]: the pauses of a deck always at 1× so they stay as long as set. */
+    private fun realSpeed(k: String?) = if (isAnkiPause(k)) 1f else speed
 
     fun setGap(ctx: Context, ms: Long) { gap = ms; prefs(ctx).edit().putLong("gap", ms).apply() }
 
@@ -420,8 +425,9 @@ private class SkipBy5(p: Player) : androidx.media3.common.ForwardingPlayer(p) {
         Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
     )
 
-    private fun fwd() { AppLog.add("audio", "Кнопка: вперёд 5 с"); AudioEngine.seekBy(5000) }
-    private fun back() { AppLog.add("audio", "Кнопка: назад 5 с"); AudioEngine.seekBy(-5000) }
+    // a deck goes sentence by sentence (Anki.headStep), a lesson 5 s
+    private fun fwd() { if (isAnkiKey(AudioEngine.key)) return Anki.headStep(1); AppLog.add("audio", "Кнопка: вперёд 5 с"); AudioEngine.seekBy(5000) }
+    private fun back() { if (isAnkiKey(AudioEngine.key)) return Anki.headStep(-1); AppLog.add("audio", "Кнопка: назад 5 с"); AudioEngine.seekBy(-5000) }
 
     override fun seekToNext() = fwd()
     override fun seekToNextMediaItem() = fwd()
