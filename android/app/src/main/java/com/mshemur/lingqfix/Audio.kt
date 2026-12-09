@@ -9,6 +9,7 @@ import android.os.Looper
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -582,7 +583,8 @@ fun AudioBar(s: ReaderSession) {
                 Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = { speedMenu = true }, modifier = Modifier.width(64.dp)) {
+                // speed and queue take what is left at the sides, so the row fits any screen width / display size
+                TextButton(onClick = { speedMenu = true }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(0.dp)) {
                     Text(
                         "${fmtSpeed(AudioEngine.shownSpeed())}x", style = MaterialTheme.typography.titleMedium,
                         fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface,
@@ -605,7 +607,7 @@ fun AudioBar(s: ReaderSession) {
                 SeekButton(back = false, enabled = mine) { AudioEngine.seekBy(30_000) }
                 Surface(
                     onClick = { queueSheet = true }, shape = RoundedCornerShape(12.dp),
-                    color = androidx.compose.ui.graphics.Color.Transparent, modifier = Modifier.width(64.dp).height(48.dp),
+                    color = androidx.compose.ui.graphics.Color.Transparent, modifier = Modifier.weight(1f).height(48.dp),
                 ) {
                     Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                         Icon(AppIcons.Queue, contentDescription = "Очередь", Modifier.size(24.dp))
