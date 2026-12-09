@@ -21,6 +21,9 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -748,7 +751,7 @@ fun PodcastsScreen(state: AppState, s: PodcastSession) {
                 Text("Подкасты", Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
                 OutlinedTextField(
                     s.query, { s.query = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(50),
-                    placeholder = { Text("Поиск подкастов или ссылка на RSS") },
+                    placeholder = { Text("Подкаст или RSS", maxLines = 1) },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { s.search() }),
@@ -887,26 +890,15 @@ private fun FeedBody(s: PodcastSession, p: Podcast) {
                 val isNew = ep.date > s.seenBefore
                 val date = fmtDate(ep.date).uppercase()
                 val dur = fmtDur(ep.duration)
-                // a tap opens a menu: listen / to the queue
-                var menu by remember { mutableStateOf(false) }
+                // a tap opens the episode's page: cover, description, «в уроки», «в очередь»
+                var details by remember { mutableStateOf(false) }
                 val queued = k.isNotEmpty() && PlayQueue.has(k)
+                if (details) EpisodeDetails(s, p, ep, k) { details = false }
                 Box {
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(
-                        text = { Text("Слушать") },
-                        leadingIcon = { Icon(Icons.Filled.PlayArrow, contentDescription = null) },
-                        onClick = { menu = false; Pod.play(s.app, Pod.of(ep, p)) },
-                    )
-                    if (!on) DropdownMenuItem(
-                        text = { Text(if (queued) "Убрать из очереди" else "Добавить в очередь") },
-                        leadingIcon = { Icon(AppIcons.Queue, contentDescription = null) },
-                        onClick = { menu = false; PlayQueue.toggle(ctx, Pod.of(ep, p)) },
-                    )
-                }
                 Row(
                     Modifier.fillMaxWidth()
                         .background(if (on) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else Color.Transparent)
-                        .clickable { menu = true }
+                        .clickable { details = true }
                         .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -946,5 +938,89 @@ private fun FeedBody(s: PodcastSession, p: Podcast) {
                 HorizontalDivider()
             }
         }
+    }
+}
+
+/**
+ * The page of one episode (like Pocket Casts): cover, title, podcast, three actions — «В уроки» (import as a lesson,
+ * the "В LingQ" sheet), play, «В очередь» (to its start or end) — then the date, length and the description.
+ */
+@Composable
+private fun EpisodeDetails(s: PodcastSession, p: Podcast, ep: Episode, key: String, onClose: () -> Unit) {
+    val ctx = s.app.ctx
+    val pe = remember(ep, p) { Pod.of(ep, p) }
+    val queued = key.isNotEmpty() && PlayQueue.has(key)
+    val sounding = key.isNotEmpty() && AudioEngine.key == key && AudioEngine.playing
+    var queueMenu by remember { mutableStateOf(false) }
+    PageDialog(onClose) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onClose) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Закрыть") }
+                Text("Подробнее", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            }
+            PodArt(
+                p.image, p.title,
+                Modifier.align(Alignment.CenterHorizontally).fillMaxWidth(0.5f).padding(top = 8.dp), radius = 16.dp, elevation = 10.dp,
+            )
+            Text(
+                ep.title, Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 20.dp),
+                style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+            )
+            Text(
+                p.title, Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp),
+                style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            HorizontalDivider(Modifier.padding(top = 16.dp))
+            Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                DetailAction(AppIcons.Download, "В уроки", Modifier.weight(1f)) { onClose(); s.startJob(ep) }
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    Surface(
+                        onClick = { podToggle(s.app, pe) }, shape = CircleShape,
+                        color = MaterialTheme.colorScheme.onSurface, contentColor = MaterialTheme.colorScheme.surface,
+                        shadowElevation = 4.dp, modifier = Modifier.size(68.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                if (sounding) AppIcons.Pause else Icons.Filled.PlayArrow,
+                                contentDescription = if (sounding) "Пауза" else "Слушать", modifier = Modifier.size(36.dp),
+                            )
+                        }
+                    }
+                }
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    DetailAction(if (queued) AppIcons.Queue else Icons.Filled.Add, if (queued) "В очереди" else "В очередь", Modifier) { queueMenu = true }
+                    DropdownMenu(expanded = queueMenu, onDismissRequest = { queueMenu = false }) {
+                        DropdownMenuItem(text = { Text("В начало очереди") }, onClick = { queueMenu = false; PlayQueue.addFirst(ctx, pe); s.app.say("В начале очереди") })
+                        DropdownMenuItem(
+                            text = { Text("В конец очереди") },
+                            onClick = { queueMenu = false; PlayQueue.remove(ctx, pe.key); PlayQueue.add(ctx, pe); s.app.say("В конце очереди") },
+                        )
+                        if (queued) DropdownMenuItem(text = { Text("Убрать из очереди") }, onClick = { queueMenu = false; PlayQueue.remove(ctx, pe.key) })
+                    }
+                }
+            }
+            HorizontalDivider()
+            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp)) {
+                Text(fmtDate(ep.date), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(fmtDur(ep.duration), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (ep.description.isNotBlank()) Text(
+                ep.description.trim(), Modifier.padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+        }
+    }
+}
+
+/** An icon with a caption under it (the actions row of [EpisodeDetails]). */
+@Composable
+private fun DetailAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(icon, contentDescription = null)
+        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

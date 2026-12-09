@@ -93,6 +93,15 @@ object PlayQueue {
         AppLog.add("audio", "В очередь: ${ep.title}")
     }
 
+    /** Puts [ep] first in the queue (it is moved there if already queued). */
+    fun addFirst(ctx: Context, ep: PodEpisode) {
+        ensure(ctx)
+        if (AudioEngine.key == ep.key) return
+        items.removeAll { it.key == ep.key }
+        items.add(0, ep); save(ctx)
+        AppLog.add("audio", "В начало очереди: ${ep.title}")
+    }
+
     fun remove(ctx: Context, key: String) {
         ensure(ctx)
         if (items.removeAll { it.key == key }) save(ctx)
