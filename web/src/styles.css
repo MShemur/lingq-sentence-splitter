@@ -79,6 +79,8 @@ a { color: var(--primary); }
 .screen-body.scroll { overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .content { max-width: 840px; margin: 0 auto; padding: 4px 0 calc(24px + env(safe-area-inset-bottom)); }
 .content.page { padding: 16px 16px calc(32px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; }
+/* settings pages stay a readable column on a wide screen (iPad landscape): sliders are not stretched across it */
+.content.page { max-width: 620px; }
 .content.page .flush { margin: 0 -16px; }
 .grow { flex: 1; }
 .row { display: flex; align-items: center; gap: 8px; }
