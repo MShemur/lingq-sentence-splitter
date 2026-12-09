@@ -291,6 +291,16 @@ class AppState(val ctx: Context) {
     }
     fun say(msg: String) { AppLog.add("msg", msg); scope.launch { snackbar.showSnackbar(msg) } }
 
+    /** A message with «Отменить»: [undo] runs when it is tapped (the last action is taken back). */
+    fun sayUndo(msg: String, undo: () -> Unit) {
+        AppLog.add("msg", msg)
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            val r = snackbar.showSnackbar(msg, actionLabel = "Отменить", duration = androidx.compose.material3.SnackbarDuration.Short)
+            if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) undo()
+        }
+    }
+
     /** A result to read at leisure: stays until closed with its ✕. */
     fun sayLong(msg: String) {
         AppLog.add("msg", msg)

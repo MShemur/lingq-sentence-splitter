@@ -38,6 +38,12 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.Surface
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
@@ -511,6 +517,46 @@ class PodcastSession(val app: AppState, private val imp: ImportSession) {
         }
     }
 
+    /** A pull to refresh runs (the podcasts tab or a feed). */
+    var refreshing by mutableStateOf(false)
+
+    /** Pull to refresh on the podcasts tab: new episode counts of every subscription again. */
+    fun refreshAll() {
+        if (refreshing) return
+        refreshing = true
+        app.scope.launch {
+            val lim = Semaphore(3)
+            kotlinx.coroutines.coroutineScope {
+                subs.toList().forEach { sub ->
+                    launch {
+                        lim.withPermit {
+                            runCatching { withContext(Dispatchers.IO) { PodcastApi.feed(sub.podcast.feed) } }.getOrNull()?.let { (_, eps) ->
+                                newCount[sub.podcast.feed] = eps.count { it.date > sub.seen }
+                            }
+                        }
+                    }
+                }
+            }
+            refreshing = false
+        }
+    }
+
+    /** Pull to refresh in a feed: its episodes again. */
+    fun reloadFeed() {
+        val p = podcast ?: return
+        if (refreshing) return
+        refreshing = true
+        app.scope.launch {
+            try {
+                val (_, eps) = withContext(Dispatchers.IO) { PodcastApi.feed(p.feed) }
+                episodes = eps; error = null
+            } catch (e: Throwable) {
+                AppLog.error("podcast", "Лента ${p.feed}", e); app.say("Не удалось обновить: ${e.message}")
+            }
+            refreshing = false
+        }
+    }
+
     fun refreshNew() {
         val lim = Semaphore(3)
         subs.forEach { s ->
@@ -734,11 +780,13 @@ private fun ContinueCard(state: AppState, ep: PodEpisode) {
 }
 
 /** Search, subscriptions as cover tiles (tap = the feed). */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PodcastsScreen(state: AppState, s: PodcastSession) {
     LaunchedEffect(Unit) { s.reloadSubs(); s.refreshNew() }
     val pickOpml = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) s.importOpml(uri) }
     val saveOpml = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/xml")) { uri -> if (uri != null) s.exportOpml(uri) }
+    PullToRefreshBox(isRefreshing = s.refreshing, onRefresh = { s.refreshAll() }, modifier = Modifier.fillMaxSize()) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 110.dp),
         modifier = Modifier.fillMaxSize(),
@@ -793,6 +841,7 @@ fun PodcastsScreen(state: AppState, s: PodcastSession) {
             }
         }
     }
+    }
 }
 
 /** Episodes of one podcast. */
@@ -803,6 +852,7 @@ fun PodcastFeedScreen(s: PodcastSession) {
     FeedBody(s, p)
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FeedBody(s: PodcastSession, p: Podcast) {
     val ctx = s.app.ctx
@@ -820,6 +870,7 @@ private fun FeedBody(s: PodcastSession, p: Podcast) {
         all.indices.filter { find.isBlank() || all[it].title.contains(find.trim(), ignoreCase = true) }
     }
     PlayQueue.ensure(ctx)
+    PullToRefreshBox(isRefreshing = s.refreshing, onRefresh = { s.reloadFeed() }, modifier = Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             // the cover's colour fades into the page; the cover big with a shadow, the title, the author, the subscribe pill
@@ -894,9 +945,49 @@ private fun FeedBody(s: PodcastSession, p: Podcast) {
                 var details by remember { mutableStateOf(false) }
                 val queued = k.isNotEmpty() && PlayQueue.has(k)
                 if (details) EpisodeDetails(s, p, ep, k) { details = false }
+                // queue on / off with «Отменить»
+                fun queueToggle() {
+                    val pe = Pod.of(ep, p)
+                    if (PlayQueue.has(pe.key)) {
+                        PlayQueue.remove(ctx, pe.key); s.app.sayUndo("Убрано из очереди") { PlayQueue.add(ctx, pe) }
+                    } else {
+                        PlayQueue.add(ctx, pe); s.app.sayUndo("В очереди") { PlayQueue.remove(ctx, pe.key) }
+                    }
+                }
+                // swipe right = to the queue, left = into the lessons; the row springs back
+                val swipe = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
+                    when (v) {
+                        SwipeToDismissBoxValue.StartToEnd -> if (!on) queueToggle()
+                        SwipeToDismissBoxValue.EndToStart -> s.startJob(ep)
+                        else -> {}
+                    }
+                    false
+                })
                 Box {
+                SwipeToDismissBox(
+                    swipe,
+                    backgroundContent = {
+                        val right = swipe.dismissDirection == SwipeToDismissBoxValue.StartToEnd
+                        val left = swipe.dismissDirection == SwipeToDismissBoxValue.EndToStart
+                        Row(
+                            Modifier.fillMaxSize().background(
+                                when {
+                                    right -> MaterialTheme.colorScheme.primaryContainer
+                                    left -> MaterialTheme.colorScheme.tertiaryContainer
+                                    else -> Color.Transparent
+                                },
+                            ).padding(horizontal = 24.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = if (left) Arrangement.End else Arrangement.Start,
+                        ) {
+                            if (right) { Icon(AppIcons.Queue, contentDescription = null); Text(if (queued) "  Из очереди" else "  В очередь") }
+                            if (left) { Icon(AppIcons.Download, contentDescription = null); Text("  В уроки") }
+                        }
+                    },
+                ) {
                 Row(
                     Modifier.fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surface)
                         .background(if (on) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else Color.Transparent)
                         .clickable { details = true }
                         .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
@@ -921,12 +1012,19 @@ private fun FeedBody(s: PodcastSession, p: Podcast) {
                                     .padding(horizontal = 6.dp, vertical = 1.dp),
                             ) { Text("AI", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer) }
                         }
+                        // how much was heard (a thin line, like Pocket Casts)
+                        val heard = if (k.isEmpty() || ep.duration <= 0) 0f else
+                            ((if (AudioEngine.key == k) AudioEngine.position else AudioEngine.savedPos(ctx, k)).toFloat() / (ep.duration * 1000f)).coerceIn(0f, 1f)
+                        if (heard > 0.01f) LinearProgressIndicator(
+                            progress = { heard }, modifier = Modifier.fillMaxWidth(0.5f).padding(top = 2.dp).height(3.dp),
+                            drawStopIndicator = {},
+                        )
                     }
-                    // in the play queue: a small mark
-                    if (queued && !on) Icon(
-                        AppIcons.Queue, contentDescription = "В очереди", tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp),
-                    )
+                    // to the queue / out of it, right on the row
+                    if (!on) IconButton(onClick = { queueToggle() }) {
+                        if (queued) Icon(AppIcons.Queue, contentDescription = "Убрать из очереди", tint = MaterialTheme.colorScheme.primary)
+                        else Icon(Icons.Filled.Add, contentDescription = "В очередь", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     if (sounding) FilledIconButton(
                         onClick = { podToggle(s.app, Pod.of(ep, p)) }, modifier = Modifier.padding(start = 8.dp).size(44.dp),
                     ) { Icon(AppIcons.Pause, contentDescription = "Пауза") }
@@ -935,9 +1033,11 @@ private fun FeedBody(s: PodcastSession, p: Podcast) {
                     ) { Icon(Icons.Filled.PlayArrow, contentDescription = "Слушать") }
                 }
                 }
+                }
                 HorizontalDivider()
             }
         }
+    }
     }
 }
 
@@ -955,7 +1055,7 @@ private fun EpisodeDetails(s: PodcastSession, p: Podcast, ep: Episode, key: Stri
     PageDialog(onClose) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Закрыть") }
+                IconButton(onClick = LocalPageClose.current) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Свернуть") }
                 Text("Подробнее", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             }
             PodArt(

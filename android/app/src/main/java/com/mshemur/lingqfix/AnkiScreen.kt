@@ -44,6 +44,9 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -224,6 +227,8 @@ fun AnkiDeckScreen(state: AppState, id: Long) {
     }
 
     val busy = Anki.busy
+    val spd = "%.2f".format(AudioEngine.ankiSpeed).replace(",", ".").trimEnd('0').trimEnd('.')
+    Box(Modifier.fillMaxSize()) {
     Column(
         Modifier.fillMaxSize().padding(horizontal = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -263,14 +268,94 @@ fun AnkiDeckScreen(state: AppState, id: Long) {
             }
         }
 
-        Row {
-            TextButton(onClick = { showSettings = !showSettings }) { Text("Паузы") }
-            TextButton(onClick = { speedMenu = true }) {
-                Text("Скорость " + "%.2f".format(AudioEngine.ankiSpeed).replace(",", ".").trimEnd('0').trimEnd('.') + "×")
-            }
-            TextButton(onClick = { askRevoice = true }, enabled = busy == null && d.cards.isNotEmpty()) { Text("Переозвучить") }
+        // one entry for the deck's settings (pauses, order, speed, voice): a sheet
+        TextButton(onClick = { showSettings = true }) {
+            Icon(AppIcons.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.size(8.dp))
+            Text("Паузы ${pauseRuMs / 1000} и ${pauseDeMs / 1000} с · ${spd}× · настроить")
         }
-        if (showSettings) {
+
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth(),
+            state = listState,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp),
+        ) {
+            // the German intro: all sentences of the deck in a row, without pauses
+            item {
+                val now = sounding && pc == -1
+                Column(
+                    Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            if (now) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                            RoundedCornerShape(12.dp),
+                        )
+                        .clickable { Anki.play(state, id, -1, intro = true) }
+                        .padding(12.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.size(8.dp))
+                        Text("Все немецкие предложения подряд", style = MaterialTheme.typography.bodyLarge)
+                    }
+                    Text(
+                        "${d.voiced} предложений без пауз, затем карточки" + if (d.intro) "" else " · при «Play» не звучит (Паузы)",
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline,
+                    )
+                }
+            }
+            itemsIndexed(d.cards) { i, c ->
+                val active = sounding && pc == i
+                Row(
+                    Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .then(
+                            if (active) Modifier.background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(12.dp))
+                            else Modifier,
+                        )
+                        .combinedClickable(
+                            onClick = { Anki.play(state, id, i) },
+                            onLongClick = { editRu = c.ru; editDe = c.de; editIndex = i },
+                        )
+                        .padding(start = 12.dp, top = 12.dp, bottom = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                    Text(c.ru, style = MaterialTheme.typography.bodyLarge)
+                    Text(c.de, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
+                    if (!c.voiced) {
+                        Text("не озвучено", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                    }
+                    if (c.level in 1..3) {
+                        Text(
+                            ANKI_LEVELS[c.level - 1], style = MaterialTheme.typography.labelSmall,
+                            color = when (c.level) { 1 -> MaterialTheme.colorScheme.error; 2 -> MaterialTheme.colorScheme.tertiary; else -> MaterialTheme.colorScheme.primary },
+                        )
+                    }
+                    }
+                    // the card's page (text, rating, delete) — also by a long press
+                    IconButton(onClick = { editRu = c.ru; editDe = c.de; editIndex = i }) {
+                        Icon(Icons.Filled.Edit, contentDescription = "Открыть карточку", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+    ExtendedFloatingActionButton(
+        onClick = { showAdd = true },
+        modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+        icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+        text = { Text("Добавить") },
+    )
+    }
+
+    if (showSettings) ModalBottomSheet(onDismissRequest = { showSettings = false }) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp).navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("Настройки колоды", style = MaterialTheme.typography.titleMedium)
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Пауза после русского: ${ruSec.roundToInt()} с", style = MaterialTheme.typography.bodyMedium)
                 Slider(
@@ -305,71 +390,15 @@ fun AnkiDeckScreen(state: AppState, id: Long) {
                     color = MaterialTheme.colorScheme.outline,
                 )
             }
-        }
-
-        LazyColumn(
-            Modifier.weight(1f).fillMaxWidth(),
-            state = listState,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            contentPadding = PaddingValues(vertical = 8.dp),
-        ) {
-            // the German intro: all sentences of the deck in a row, without pauses
-            item {
-                val now = sounding && pc == -1
-                Column(
-                    Modifier.fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(
-                            if (now) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                            RoundedCornerShape(12.dp),
-                        )
-                        .clickable { Anki.play(state, id, -1, intro = true) }
-                        .padding(12.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.size(8.dp))
-                        Text("Все немецкие предложения подряд", style = MaterialTheme.typography.bodyLarge)
-                    }
-                    Text(
-                        "${d.voiced} предложений без пауз, затем карточки" + if (d.intro) "" else " · при «Play» не звучит (Паузы)",
-                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline,
-                    )
-                }
+            HorizontalDivider()
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Скорость Анки: ${spd}×", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                TextButton(onClick = { showSettings = false; speedMenu = true }) { Text("Изменить") }
             }
-            itemsIndexed(d.cards) { i, c ->
-                val active = sounding && pc == i
-                Column(
-                    Modifier.fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .then(
-                            if (active) Modifier.background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(12.dp))
-                            else Modifier,
-                        )
-                        .combinedClickable(
-                            onClick = { Anki.play(state, id, i) },
-                            onLongClick = { editRu = c.ru; editDe = c.de; editIndex = i },
-                        )
-                        .padding(12.dp),
-                ) {
-                    Text(c.ru, style = MaterialTheme.typography.bodyLarge)
-                    Text(c.de, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
-                    if (!c.voiced) {
-                        Text("не озвучено", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
-                    }
-                    if (c.level in 1..3) {
-                        Text(
-                            ANKI_LEVELS[c.level - 1], style = MaterialTheme.typography.labelSmall,
-                            color = when (c.level) { 1 -> MaterialTheme.colorScheme.error; 2 -> MaterialTheme.colorScheme.tertiary; else -> MaterialTheme.colorScheme.primary },
-                        )
-                    }
-                }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Голос: ${ttsSummary(state.prefs)}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                TextButton(onClick = { showSettings = false; askRevoice = true }, enabled = busy == null && d.cards.isNotEmpty()) { Text("Переозвучить") }
             }
-        }
-        TextButton(onClick = { showAdd = true }) {
-            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.size(8.dp))
-            Text("Добавить карточки")
         }
     }
 
