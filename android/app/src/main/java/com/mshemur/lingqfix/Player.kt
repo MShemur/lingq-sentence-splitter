@@ -303,7 +303,8 @@ private fun TextWindow(s: ReaderSession, modifier: Modifier, onOpen: () -> Unit)
             modifier = Modifier.fillMaxSize(),
         ) { i ->
         // the sentence sounding (bold) and the next one after it, faded, in one flow (like Snipd)
-        Column(Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, top = 28.dp, bottom = 8.dp)) {
+        // centred in height; a text longer than the window is cut at the bottom, never at its start
+        Box(Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 12.dp), contentAlignment = Alignment.CenterStart) {
             val size = s.font.toFloat()
             val faded = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.32f)
             val next = list.getOrNull(i + 1)?.text
@@ -317,6 +318,7 @@ private fun TextWindow(s: ReaderSession, modifier: Modifier, onOpen: () -> Unit)
                     }
                 },
                 fontSize = (size * 1.35f).sp, lineHeight = (size * 1.8f).sp, fontWeight = FontWeight.Bold,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         }
