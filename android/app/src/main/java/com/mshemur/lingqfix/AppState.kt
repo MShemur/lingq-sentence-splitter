@@ -108,6 +108,11 @@ class AppState(val ctx: Context) {
         if (prefs.backend == "server") LingqApi(prefs.srvToken, prefs.srvUrl, isServer = true) else LingqApi(apiKey)
     private val otherAi get() = prefs.translator == "openai"
     /** Main model: chat and retranslation (Gemini or the other service). */
+    /** The model that answers now (shown in the chat as «<model> пишет…»). */
+    fun aiModelName(fast: Boolean): String =
+        if (otherAi) (if (fast) prefs.aiFastModel.ifBlank { prefs.aiModel } else prefs.aiModel)
+        else (if (fast) prefs.geminiFastModel.ifBlank { prefs.geminiModel } else prefs.geminiModel)
+
     fun gemini(): Llm = if (otherAi) OpenAiCompat(prefs.aiBase, prefs.aiKey, prefs.aiModel) else Gemini(prefs.geminiKey, prefs.geminiModel)
     /** Light model for the many small requests: words, phrases, sentence translations, cleaning. */
     fun geminiFast(): Llm =

@@ -117,9 +117,14 @@ class ChatSession(
         return re.replace(a, "").trimEnd() + "\n\n✓ " + done.joinToString("\n✓ ")
     }
 
+    /** The model writing the answer now (its name in «… пишет»). */
+    var writer by mutableStateOf("")
+        private set
+
     private fun answer() {
         sending = true
         val fast = fastNext.also { fastNext = false }
+        writer = app.aiModelName(fast)
         app.scope.launch {
             try {
                 val history = messages.toList()
@@ -203,7 +208,7 @@ fun ChatScreen(c: ChatSession) {
             item {
                 if (c.sending) Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                    Text("  Пишу ответ…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                    Text(if (c.writer.isBlank()) "  Пишу ответ…" else "  ${c.writer} пишет…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
                 }
                 c.error?.let {
                     Column {
