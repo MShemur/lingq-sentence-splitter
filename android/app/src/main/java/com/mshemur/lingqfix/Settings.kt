@@ -661,7 +661,7 @@ fun SettingsPlayer(state: AppState) {
                 Text("Кнопка «вперёд» читает перевод")
                 Text(
                     if (nextTr) "«Вперёд» на наушниках: пауза, перевод звучащего предложения голосом, дальше слушаем"
-                    else "«Вперёд» на наушниках: на 5 секунд вперёд",
+                    else "«Вперёд» на наушниках: на 30 секунд вперёд",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

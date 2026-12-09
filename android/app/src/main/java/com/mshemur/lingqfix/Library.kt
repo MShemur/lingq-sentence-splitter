@@ -264,8 +264,19 @@ fun LibraryScreen(state: AppState) {
                 }
             }
             list == null -> items(6, key = { "sk$it" }) { TileSkeleton() }
-            else -> items(list.filter { q.isBlank() || it.title.contains(q, ignoreCase = true) }, key = { it.id }) { c ->
-                CourseTile(state, c) { state.go(Screen.Lessons(state.lang, c, reader = true)) }
+            else -> {
+                val shown = list.filter { q.isBlank() || it.title.contains(q, ignoreCase = true) }
+                // nothing to show: say why instead of an empty screen
+                if (shown.isEmpty()) fullWidth("empty") {
+                    Text(
+                        if (q.isNotBlank()) "Курсов с «$q» нет." else "Курсов пока нет. Добавьте текст, книгу или подкаст кнопкой «Загрузить».",
+                        Modifier.padding(vertical = 16.dp), style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                items(shown, key = { it.id }) { c ->
+                    CourseTile(state, c) { state.go(Screen.Lessons(state.lang, c, reader = true)) }
+                }
             }
         }
         // hidden courses live under the courses (was library ⋮ → «Архив курсов»)

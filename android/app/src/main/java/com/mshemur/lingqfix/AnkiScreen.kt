@@ -227,7 +227,7 @@ fun AnkiDeckScreen(state: AppState, id: Long) {
     }
 
     val busy = Anki.busy
-    val spd = "%.2f".format(AudioEngine.ankiSpeed).replace(",", ".").trimEnd('0').trimEnd('.')
+    val spd = fmtSpeed(AudioEngine.ankiSpeed)
     Box(Modifier.fillMaxSize()) {
     Column(
         Modifier.fillMaxSize().padding(horizontal = 16.dp),
@@ -304,6 +304,13 @@ fun AnkiDeckScreen(state: AppState, id: Long) {
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline,
                     )
                 }
+            }
+            if (d.cards.isEmpty()) item {
+                Text(
+                    "В колоде нет карточек. Нажмите «Добавить» и вставьте текст.",
+                    Modifier.padding(vertical = 16.dp), style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             itemsIndexed(d.cards) { i, c ->
                 val active = sounding && pc == i

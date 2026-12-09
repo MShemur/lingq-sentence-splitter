@@ -203,7 +203,7 @@ fun ChatScreen(c: ChatSession) {
             item {
                 if (c.sending) Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                    Text("  Gemini пишет…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                    Text("  Пишу ответ…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
                 }
                 c.error?.let {
                     Column {

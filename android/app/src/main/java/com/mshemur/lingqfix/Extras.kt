@@ -220,7 +220,7 @@ fun MiniPlayer(state: AppState) {
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                IconButton(onClick = { AudioEngine.seekBy(-5000) }) { Icon(AppIcons.Replay, contentDescription = "Назад на 5 секунд") }
+                IconButton(onClick = { AudioEngine.seekBy(-SEEK_BACK) }) { Icon(AppIcons.Replay, contentDescription = "Назад на 10 секунд") }
                 IconButton(onClick = { AudioEngine.toggle() }) {
                     Icon(
                         if (AudioEngine.playing) AppIcons.Pause else Icons.Filled.PlayArrow,
@@ -247,7 +247,7 @@ fun SpeedSheet(anki: Boolean = isAnkiKey(AudioEngine.key), onClose: () -> Unit) 
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp).navigationBarsPadding()) {
             Text(if (anki) "Скорость Анки" else "Скорость", style = MaterialTheme.typography.titleMedium)
             Text(
-                "%.2f×".format(v).replace(",", ".").replace(".00×", ".0×"),
+                fmtSpeed(v) + "×",
                 style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
             )
@@ -257,7 +257,7 @@ fun SpeedSheet(anki: Boolean = isAnkiKey(AudioEngine.key), onClose: () -> Unit) 
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 listOf(0.6f, 0.75f, 0.85f, 1f, 1.25f, 1.5f).forEach { p ->
-                    FilterChip(v == p, onClick = { v = p; AudioEngine.setSpeed(ctx, p, anki) }, label = { Text(if (p == 1f) "1×" else "$p") })
+                    FilterChip(v == p, onClick = { v = p; AudioEngine.setSpeed(ctx, p, anki) }, label = { Text(fmtSpeed(p) + "×") })
                 }
             }
         }
@@ -333,7 +333,7 @@ class PlayerWidgetProvider : AppWidgetProvider() {
         if (AudioEngine.key == null) { PlayerWidget.refresh(ctx); return }   // the app was closed: show "open the player"
         when (intent.action) {
             PlayerWidget.ACTION_TOGGLE -> AudioEngine.toggle()
-            PlayerWidget.ACTION_BACK -> AudioEngine.seekBy(-5000)
+            PlayerWidget.ACTION_BACK -> AudioEngine.seekBy(-SEEK_BACK)
             PlayerWidget.ACTION_SENTENCE -> AudioEngine.replaySentence()
             else -> return
         }

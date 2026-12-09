@@ -237,7 +237,7 @@ private fun TextWindow(s: ReaderSession, modifier: Modifier, onOpen: () -> Unit)
     val at = if (AudioEngine.key == s.audioKey) AudioEngine.position else AudioEngine.savedPos(s.appCtx, s.audioKey)
     val cur = s.playingSent ?: s.sentenceAt(at) ?: list.firstOrNull()?.id
     val i = list.indexOfFirst { it.id == cur }.coerceAtLeast(0)
-    // tap: the whole text; double tap on the left / right half: 5 s back / forward
+    // tap: the whole text; double tap on the left / right half: 10 s back / 30 s forward
     var flash by remember { mutableStateOf<Boolean?>(null) }
     var flashTick by remember { mutableStateOf(0) }
     LaunchedEffect(flashTick) { if (flashTick > 0) { kotlinx.coroutines.delay(650); flash = null } }
@@ -265,7 +265,7 @@ private fun TextWindow(s: ReaderSession, modifier: Modifier, onOpen: () -> Unit)
                 },
                 onDoubleTap = { o ->
                     val fwd = o.x > size.width / 2
-                    AudioEngine.seekBy(if (fwd) 5000 else -5000)
+                    AudioEngine.seekBy(if (fwd) SEEK_FWD else -SEEK_BACK)
                     flash = fwd; flashTick++
                 },
             )
@@ -334,7 +334,7 @@ private fun TextWindow(s: ReaderSession, modifier: Modifier, onOpen: () -> Unit)
             modifier = Modifier.align(if (fwd) Alignment.CenterEnd else Alignment.CenterStart).padding(24.dp),
         ) {
             Text(
-                if (fwd) "5 с »" else "« 5 с", Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                if (fwd) "30 с »" else "« 10 с", Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                 color = MaterialTheme.colorScheme.inverseOnSurface, style = MaterialTheme.typography.titleMedium,
             )
         }

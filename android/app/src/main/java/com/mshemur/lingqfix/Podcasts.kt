@@ -817,7 +817,7 @@ fun PodcastsScreen(state: AppState, s: PodcastSession) {
                 s.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { pickOpml.launch(arrayOf("text/xml", "application/xml", "text/x-opml", "*/*")) }) { Text("Импорт подписок (OPML)") }
-                    TextButton(onClick = { saveOpml.launch("satzloop-podcasts.opml") }) { Text("Экспорт") }
+                    TextButton(onClick = { saveOpml.launch("langup-podcasts.opml") }) { Text("Экспорт") }
                     if (s.opmlText.isNotEmpty()) Text(s.opmlText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -830,11 +830,23 @@ fun PodcastsScreen(state: AppState, s: PodcastSession) {
                     TextButton(onClick = { s.results = null; s.query = "" }) { Text("Мои подкасты") }
                 }
             }
+            if (res.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                Text(
+                    "Ничего не нашлось. Попробуйте другое слово (название, автор) или вставьте ссылку на RSS-ленту подкаста.",
+                    Modifier.padding(horizontal = 4.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             gridItems(res, key = { "r" + it.feed }) { p -> PodTile(p, 0) { s.openFeed(p) } }
         } else {
             Pod.now.value?.let { cont -> item(span = { GridItemSpan(maxLineSpan) }) { ContinueCard(state, cont) } }
             if (s.subs.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                Text("Пока нет подписок", Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "Подписок пока нет. Найдите подкаст в поиске выше, откройте его и нажмите «Подписаться» — " +
+                        "или загрузите список подписок из другого приложения («Импорт подписок»).",
+                    Modifier.padding(horizontal = 4.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             gridItems(s.subs, key = { "s" + it.podcast.feed }) { sub ->
                 PodTile(sub.podcast, s.newCount[sub.podcast.feed] ?: 0) { s.openFeed(sub.podcast) }

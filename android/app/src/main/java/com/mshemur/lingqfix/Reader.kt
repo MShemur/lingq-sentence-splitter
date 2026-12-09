@@ -1288,6 +1288,9 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
         app.scope.launch(Dispatchers.IO) { runCatching { notes.save(p, w, ph) } }
     }
 
+    /** ⋮ → «Вид…»: the look sheet over the lesson. */
+    var lookOpen by mutableStateOf(false)
+
     fun changeFont(d: Int) {
         font = (font + d).coerceIn(13, 34)
         app.prefs.readerFont = font
@@ -2314,6 +2317,11 @@ fun ReaderActions(state: AppState, s: ReaderSession) {
     ) {
         val hasPins = s.pins.isNotEmpty() || s.phrasePins.isNotEmpty()
         MenuGroup("Текст")
+        DropdownMenuItem(
+            text = { Text("Вид…") },
+            leadingIcon = { Icon(AppIcons.Tune, contentDescription = null) },
+            onClick = { menu = false; s.lookOpen = true },
+        )
         FontSizeRow(s)
         DropdownMenuItem(
             text = { Text("Книжный режим") },
@@ -2469,6 +2477,27 @@ internal fun Modifier.trPull(fontSp: Float, gap: Int): Modifier = if (gap >= 100
     },
 )
 
+/** ⋮ → «Вид…»: size, page, font, spacing, book mode of the reader, changed live over the open lesson. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LookSheet(s: ReaderSession) {
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = { s.lookOpen = false }) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Вид", style = MaterialTheme.typography.titleLarge)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Размер текста", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                TextButton(onClick = { s.changeFont(-2) }) { Text("A−") }
+                Text("${s.font}", style = MaterialTheme.typography.labelLarge)
+                TextButton(onClick = { s.changeFont(+2) }) { Text("A+") }
+            }
+            ReadingLook(s.app, withApp = false)
+        }
+    }
+}
+
 /** Text size in a menu as one row "Размер текста  A−  18  A+"; the menu stays open for several taps. */
 @Composable
 private fun FontSizeRow(s: ReaderSession) {
@@ -2526,7 +2555,7 @@ private fun ReaderHelp(onClose: () -> Unit) {
             "В тексте плеера: нажатие на слово — звук с начала этого предложения; долгое нажатие — меню у слова: перевод слова, " +
                 "перевод предложения, начало / конец повтора. Протянуть по словам — перевод словосочетания.",
             "Значок закладки вверху плеера — аудиозакладка на звучащее место; список — ⋮ → «Аудиозакладки» и общий экран закладок.",
-            "⏮ ⏭ — к предыдущему / следующему предложению, ↺ ↻ — на 5 секунд, скорость — слева.",
+            "⏮ ⏭ — к предыдущему / следующему предложению, ↺ ↻ — на 10 секунд назад / 30 вперёд, скорость — слева.",
             "🔁 — повтор участка: это предложение, последние или следующие 1 / 2 / 3 / 5 минут, свой участок A–B, пауза между повторами.",
             "Играет и в фоне: управление в шторке, на экране блокировки и кнопками наушников.",
         ),
@@ -2616,6 +2645,7 @@ fun ReaderScreen(s: ReaderSession) {
     LaunchedEffect(s) { if (s.paragraphs == null) s.load() }
     SentenceEditDialog(s)
     FullTextDialog(s)
+    if (s.lookOpen) LookSheet(s)
     if (s.askAiClean) androidx.compose.material3.AlertDialog(
         onDismissRequest = { s.askAiClean = false },
         icon = { Icon(AppIcons.AutoFix, contentDescription = null) },

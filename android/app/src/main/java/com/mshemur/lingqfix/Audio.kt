@@ -187,7 +187,7 @@ object AudioEngine {
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_SPEECH).build(), true,
             )
             .setHandleAudioBecomingNoisy(true)       // headphones pulled out: pause
-            .setSeekBackIncrementMs(5000).setSeekForwardIncrementMs(5000)
+            .setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(30_000)
             .build()
         p.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -436,8 +436,8 @@ private class SkipBy5(p: Player) : androidx.media3.common.ForwardingPlayer(p) {
     )
 
     // a deck goes sentence by sentence (Anki.headStep), a lesson 5 s
-    private fun fwd() { if (isAnkiKey(AudioEngine.key)) return Anki.headStep(1); AppLog.add("audio", "Кнопка: вперёд 5 с"); AudioEngine.seekBy(5000) }
-    private fun back() { if (isAnkiKey(AudioEngine.key)) return Anki.headStep(-1); AppLog.add("audio", "Кнопка: назад 5 с"); AudioEngine.seekBy(-5000) }
+    private fun fwd() { if (isAnkiKey(AudioEngine.key)) return Anki.headStep(1); AppLog.add("audio", "Кнопка: вперёд 30 с"); AudioEngine.seekBy(SEEK_FWD) }
+    private fun back() { if (isAnkiKey(AudioEngine.key)) return Anki.headStep(-1); AppLog.add("audio", "Кнопка: назад 10 с"); AudioEngine.seekBy(-SEEK_BACK) }
 
     override fun seekToNext() = fwd()
     override fun seekToNextMediaItem() = fwd()
@@ -497,7 +497,9 @@ fun fmtTime(ms: Long): String {
     return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
 }
 
-private val SPEEDS = listOf(0.5f, 0.6f, 0.75f, 0.85f, 1f, 1.1f, 1.25f, 1.5f)
+/** Seek steps everywhere (player, mini player, double tap, headphones, notification, widget): 10 s back, 30 s forward. */
+const val SEEK_BACK = 10_000L
+const val SEEK_FWD = 30_000L
 
 /** Player under the text: time line, play/pause, ±5 s, previous/next sentence, speed, loop. */
 @Composable
@@ -541,29 +543,14 @@ fun AudioBar(s: ReaderSession) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 val at = drag?.let { (it * dur).toLong() } ?: pos
                 Text(fmtTime(at), style = digits)
-                Text(if (dur > 0) "−" + fmtTime((dur - at).coerceAtLeast(0)) else "–:––", style = digits, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            // a running loop: a pill (tap = the loop sheet, x = stop at once)
-            if (mine && AudioEngine.looping) Surface(
-                shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 2.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Row(
-                        Modifier.clip(RoundedCornerShape(50)).clickable { loopSheet = true }.padding(start = 12.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(AppIcons.Repeat, contentDescription = null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
-                        Text(
-                            " Повтор ${AudioEngine.loopLabel()}" +
-                                (if (AudioEngine.repeats > 0) " · ${AudioEngine.repeats + 1}-й раз" else ""),
-                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
-                    }
-                    IconButton(onClick = { AudioEngine.clearLoop() }, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Filled.Close, contentDescription = "Остановить повтор", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
-                    }
-                }
+                // an error takes the place of the remaining time: no extra line, the text above does not jump
+                val err = if (mine) AudioEngine.error else null
+                if (err != null) Text(
+                    err, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error,
+                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false).padding(start = 12.dp),
+                )
+                else Text(if (dur > 0) "−" + fmtTime((dur - at).coerceAtLeast(0)) else "–:––", style = digits, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (mine && AudioEngine.queueSize > 1) Row(
                 Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
@@ -575,9 +562,6 @@ fun AudioBar(s: ReaderSession) {
                 )
                 TextButton(onClick = { AudioEngine.nextTrack() }, enabled = AudioEngine.queueIndex < AudioEngine.queueSize - 1) { Text("Урок ›") }
             }
-            if (mine) AudioEngine.error?.let {
-                Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.align(Alignment.CenterHorizontally))
-            }
             // one row like Snipd: speed, 10 s back, play / pause, 30 s forward, the queue
             Row(
                 Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween,
@@ -586,11 +570,11 @@ fun AudioBar(s: ReaderSession) {
                 // speed and queue take what is left at the sides, so the row fits any screen width / display size
                 TextButton(onClick = { speedMenu = true }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(0.dp)) {
                     Text(
-                        "${fmtSpeed(AudioEngine.shownSpeed())}x", style = MaterialTheme.typography.titleMedium,
+                        "${fmtSpeed(AudioEngine.shownSpeed())}×", style = MaterialTheme.typography.titleMedium,
                         fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
-                SeekButton(back = true, enabled = mine) { AudioEngine.seekBy(-10_000) }
+                SeekButton(back = true, enabled = mine) { AudioEngine.seekBy(-SEEK_BACK) }
                 val playing = mine && AudioEngine.playing
                 Surface(
                     onClick = { s.togglePlay() }, shape = androidx.compose.foundation.shape.CircleShape,
@@ -604,7 +588,7 @@ fun AudioBar(s: ReaderSession) {
                         )
                     }
                 }
-                SeekButton(back = false, enabled = mine) { AudioEngine.seekBy(30_000) }
+                SeekButton(back = false, enabled = mine) { AudioEngine.seekBy(SEEK_FWD) }
                 Surface(
                     onClick = { queueSheet = true }, shape = RoundedCornerShape(12.dp),
                     color = androidx.compose.ui.graphics.Color.Transparent, modifier = Modifier.weight(1f).height(48.dp),
@@ -619,11 +603,22 @@ fun AudioBar(s: ReaderSession) {
                 }
             }
             // below, in the middle (where Snipd has «Create snip»): the loop
+            // a running loop shows here too (its range, the round, ✕), so nothing above appears or disappears
             Box(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
-                PillButton(onClick = { loopSheet = true }, enabled = mine, on = mine && AudioEngine.looping) {
-                    Icon(AppIcons.Repeat, contentDescription = null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Повтор")
+                val looping = mine && AudioEngine.looping
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    PillButton(onClick = { loopSheet = true }, enabled = mine, on = looping) {
+                        Icon(AppIcons.Repeat, contentDescription = null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            if (looping) "Повтор ${AudioEngine.loopLabel()}" + (if (AudioEngine.repeats > 0) " · ${AudioEngine.repeats + 1}-й раз" else "")
+                            else "Повтор",
+                            maxLines = 1,
+                        )
+                    }
+                    if (looping) IconButton(onClick = { AudioEngine.clearLoop() }) {
+                        Icon(Icons.Filled.Close, contentDescription = "Остановить повтор")
+                    }
                 }
             }
         }
@@ -666,7 +661,8 @@ private fun PillButton(onClick: () -> Unit, enabled: Boolean = true, on: Boolean
     }
 }
 
-private fun fmtSpeed(v: Float) = if (v == v.toInt().toFloat()) "${v.toInt()}.0" else "%.2f".format(v).replace(",", ".").trimEnd('0')
+/** Speed as everywhere in the app: 1.0, 1.25, 0.85 (the caller adds «×»). */
+fun fmtSpeed(v: Float): String = if (v == v.toInt().toFloat()) "${v.toInt()}.0" else "%.2f".format(v).replace(",", ".").trimEnd('0')
 
 /** Loop sheet: a running loop and its stop first, then this sentence / whole lesson, a segment, own A–B, pause. */
 @OptIn(ExperimentalMaterial3Api::class)

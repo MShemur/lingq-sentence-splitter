@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.FlowRow
@@ -186,40 +187,50 @@ fun KeepScreenOn(state: AppState) {
 /** Settings → Чтение: page colours, highlight colour, screen timeout. */
 @Composable
 fun SettingsReading(state: AppState) {
-    val theme = state.readerTheme
-    val hl = state.highlight
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        GroupHeader("Приложение", first = true)
-        Text("Цвета приложения", style = MaterialTheme.typography.titleSmall)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            val darkNow = MaterialTheme.colorScheme.surface.luminance() < 0.4f
-            androidx.compose.material3.FilterChip(
-                selected = state.appColor == "", onClick = { state.applyPrefs { appColor = "" } },
-                label = { Text("Как в системе") },
-            )
-            APP_COLORS.forEach { c ->
-                androidx.compose.material3.FilterChip(
-                    selected = state.appColor == c.key, onClick = { state.applyPrefs { appColor = c.key } },
-                    label = { Text(c.name) },
-                    leadingIcon = {
-                        Box(Modifier.size(16.dp).clip(CircleShape).background(seedScheme(c, darkNow).primary))
-                    },
-                )
-            }
-        }
-        Text("Тема приложения", style = MaterialTheme.typography.titleSmall)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("" to "Как в системе", "light" to "Светлая", "dark" to "Тёмная").forEach { (k, label) ->
-                androidx.compose.material3.FilterChip(
-                    selected = state.appDark == k, onClick = { state.applyPrefs { appDark = k } }, label = { Text(label) },
-                )
-            }
-        }
+    ) { ReadingLook(state, withApp = true) }
+}
 
-        GroupHeader("Страница")
+/**
+ * The reading look: [withApp] = with the app colours / theme (Settings → Чтение); without them it is the «Вид» sheet
+ * of the reader (⋮ → Вид…), where it changes the lesson that is open, without leaving it.
+ */
+@Composable
+fun ColumnScope.ReadingLook(state: AppState, withApp: Boolean) {
+    val theme = state.readerTheme
+    val hl = state.highlight
+    if (withApp) {
+            GroupHeader("Приложение", first = true)
+            Text("Цвета приложения", style = MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val darkNow = MaterialTheme.colorScheme.surface.luminance() < 0.4f
+                androidx.compose.material3.FilterChip(
+                    selected = state.appColor == "", onClick = { state.applyPrefs { appColor = "" } },
+                    label = { Text("Как в системе") },
+                )
+                APP_COLORS.forEach { c ->
+                    androidx.compose.material3.FilterChip(
+                        selected = state.appColor == c.key, onClick = { state.applyPrefs { appColor = c.key } },
+                        label = { Text(c.name) },
+                        leadingIcon = {
+                            Box(Modifier.size(16.dp).clip(CircleShape).background(seedScheme(c, darkNow).primary))
+                        },
+                    )
+                }
+            }
+            Text("Тема приложения", style = MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("" to "Как в системе", "light" to "Светлая", "dark" to "Тёмная").forEach { (k, label) ->
+                    androidx.compose.material3.FilterChip(
+                        selected = state.appDark == k, onClick = { state.applyPrefs { appDark = k } }, label = { Text(label) },
+                    )
+                }
+            }
+
+    }
+        GroupHeader("Страница", first = !withApp)
         Text("Фон страницы", style = MaterialTheme.typography.titleSmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             ThemeSwatch("Как в системе", MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.onSurface, theme == "system") {
@@ -419,7 +430,6 @@ fun SettingsReading(state: AppState) {
             }
             androidx.compose.material3.Switch(checked = state.maxBright, onCheckedChange = { v -> state.applyPrefs { maxBright = v } })
         }
-    }
 }
 
 /** A group header of a settings page (Страница, Текст…): primary colour, a divider above all but the first. */
