@@ -141,6 +141,8 @@ object AudioEngine {
     var duration by mutableLongStateOf(0L)
         private set
     var speed by mutableFloatStateOf(1f)
+    /** Speed of Anki decks: its own, apart from lessons and podcasts. */
+    var ankiSpeed by mutableFloatStateOf(1f)
         private set
     var error by mutableStateOf<String?>(null)
         private set
@@ -229,6 +231,7 @@ object AudioEngine {
             }
         })
         speed = prefs(c).getFloat("speed", 1f)
+        ankiSpeed = prefs(c).getFloat("speed.anki", 1f)
         gap = prefs(c).getLong("gap", 0L)
         p.setPlaybackSpeed(speed)
         player = p
@@ -256,6 +259,7 @@ object AudioEngine {
         position = startMs
         image = cover
         p.setMediaItem(item(Track(k, url, lessonTitle, cover, artist)), startMs)
+        p.setPlaybackSpeed(realSpeed(k))
         queueSize = 1; queueIndex = 0
         p.prepare()
         connect(ctx)
@@ -317,13 +321,18 @@ object AudioEngine {
     /** Plays [from]..[to] once and stops (one sentence). */
     fun playOnce(from: Long, to: Long) { clearLoop(); stopAt = to; seekTo(from); play() }
 
-    fun setSpeed(ctx: Context, v: Float) {
-        speed = v; player?.setPlaybackSpeed(realSpeed(key))
-        prefs(ctx).edit().putFloat("speed", v).apply()
+    /** Sets the speed of lessons / podcasts, or of Anki decks ([anki]); each is kept on its own. */
+    fun setSpeed(ctx: Context, v: Float, anki: Boolean = false) {
+        if (anki) ankiSpeed = v else speed = v
+        player?.setPlaybackSpeed(realSpeed(key))
+        prefs(ctx).edit().putFloat(if (anki) "speed.anki" else "speed", v).apply()
     }
 
+    /** The speed shown for what sounds now (a deck or the rest). */
+    fun shownSpeed() = if (isAnkiKey(key)) ankiSpeed else speed
+
     /** The speed for item [k]: the pauses of a deck always at 1× so they stay as long as set. */
-    private fun realSpeed(k: String?) = if (isAnkiPause(k)) 1f else speed
+    private fun realSpeed(k: String?) = if (isAnkiPause(k)) 1f else if (isAnkiKey(k)) ankiSpeed else speed
 
     fun setGap(ctx: Context, ms: Long) { gap = ms; prefs(ctx).edit().putLong("gap", ms).apply() }
 
@@ -602,7 +611,7 @@ fun AudioBar(s: ReaderSession) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 PillButton(onClick = { speedMenu = true }) {
-                    Text("${fmtSpeed(AudioEngine.speed)}×", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                    Text("${fmtSpeed(AudioEngine.shownSpeed())}×", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                 }
                 PillButton(onClick = { loopSheet = true }, enabled = mine, on = mine && AudioEngine.looping) {
                     Icon(AppIcons.Repeat, contentDescription = null, Modifier.size(18.dp))

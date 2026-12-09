@@ -239,24 +239,25 @@ fun MiniPlayer(state: AppState) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SpeedSheet(onClose: () -> Unit) {
+/** [anki]: the speed of Anki decks (its own), else of lessons and podcasts. */
+fun SpeedSheet(anki: Boolean = isAnkiKey(AudioEngine.key), onClose: () -> Unit) {
     val ctx = LocalContext.current
-    var v by remember { mutableFloatStateOf(AudioEngine.speed) }
+    var v by remember { mutableFloatStateOf(if (anki) AudioEngine.ankiSpeed else AudioEngine.speed) }
     ModalBottomSheet(onDismissRequest = onClose) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp).navigationBarsPadding()) {
-            Text("Скорость", style = MaterialTheme.typography.titleMedium)
+            Text(if (anki) "Скорость Анки" else "Скорость", style = MaterialTheme.typography.titleMedium)
             Text(
                 "%.2f×".format(v).replace(",", ".").replace(".00×", ".0×"),
                 style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
             )
             Slider(
-                value = v, onValueChange = { v = (it * 20).toInt() / 20f; AudioEngine.setSpeed(ctx, v) },
+                value = v, onValueChange = { v = (it * 20).toInt() / 20f; AudioEngine.setSpeed(ctx, v, anki) },
                 valueRange = 0.5f..2f, steps = 29,
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 listOf(0.6f, 0.75f, 0.85f, 1f, 1.25f, 1.5f).forEach { p ->
-                    FilterChip(v == p, onClick = { v = p; AudioEngine.setSpeed(ctx, p) }, label = { Text(if (p == 1f) "1×" else "$p") })
+                    FilterChip(v == p, onClick = { v = p; AudioEngine.setSpeed(ctx, p, anki) }, label = { Text(if (p == 1f) "1×" else "$p") })
                 }
             }
         }

@@ -215,7 +215,7 @@ fun AnkiDeckScreen(state: AppState, id: Long) {
     var editDe by remember { mutableStateOf("") }
     var askRevoice by remember { mutableStateOf(false) }
     var speedMenu by remember { mutableStateOf(false) }
-    if (speedMenu) SpeedSheet { speedMenu = false }
+    if (speedMenu) SpeedSheet(anki = true) { speedMenu = false }
     // item 0 of the list is the «все немецкие подряд» line
     LaunchedEffect(sounding, pc) { if (sounding) listState.animateScrollToItem(pc + 1) }
     if (d == null) {
@@ -266,7 +266,7 @@ fun AnkiDeckScreen(state: AppState, id: Long) {
         Row {
             TextButton(onClick = { showSettings = !showSettings }) { Text("Паузы") }
             TextButton(onClick = { speedMenu = true }) {
-                Text("Скорость " + "%.2f".format(AudioEngine.speed).replace(",", ".").trimEnd('0').trimEnd('.') + "×")
+                Text("Скорость " + "%.2f".format(AudioEngine.ankiSpeed).replace(",", ".").trimEnd('0').trimEnd('.') + "×")
             }
             TextButton(onClick = { askRevoice = true }, enabled = busy == null && d.cards.isNotEmpty()) { Text("Переозвучить") }
         }
