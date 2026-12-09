@@ -125,13 +125,13 @@ fun SettingsRoot(state: AppState) {
                 when (state.appDark) { "light" -> "светлая"; "dark" -> "тёмная"; else -> "тема как в системе" },
         ) { state.go(Screen.SettingsApp) }
         SectionItem(
-            AppIcons.Book, "Чтение",
+            AppIcons.Book, "Настройки чтения",
             (readerThemeOf(state.readerTheme)?.name ?: "Фон как в системе") + " · выделение: " +
                 (HIGHLIGHTS.firstOrNull { it.key == state.highlight }?.name?.lowercase() ?: ""),
         ) { state.go(Screen.SettingsReading) }
 
         HorizontalDivider(Modifier.padding(top = 8.dp))
-        ListGroup("Плеер")
+        ListGroup("Звук")
         SectionItem(AppIcons.Headphones, "Плеер", "Наушники · кэш аудио $audioMb МБ") {
             state.go(Screen.SettingsPlayer)
         }
@@ -146,7 +146,7 @@ fun SettingsRoot(state: AppState) {
                 else -> "Включена"
             },
         ) { state.go(Screen.SettingsSync) }
-        SectionItem(Icons.Filled.Star, "Резервные копии", "Вернуть урок к версии до исправления") {
+        SectionItem(AppIcons.History, "Резервные копии", "Вернуть урок к версии до исправления") {
             state.go(Screen.Backups)
         }
 

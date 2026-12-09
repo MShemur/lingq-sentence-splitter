@@ -2317,13 +2317,6 @@ fun ReaderActions(state: AppState, s: ReaderSession) {
     ) {
         val hasPins = s.pins.isNotEmpty() || s.phrasePins.isNotEmpty()
         MenuGroup("Текст")
-        FontSizeRow(s)
-        DropdownMenuItem(
-            text = { Text("Книжный режим") },
-            leadingIcon = { Icon(AppIcons.Book, contentDescription = null) },
-            trailingIcon = { androidx.compose.material3.Checkbox(checked = state.book, onCheckedChange = null) },
-            onClick = { menu = false; state.applyPrefs { readerBook = !state.book } },
-        )
         if (s.pdfLink != null) DropdownMenuItem(
             text = { Text(if (s.showPdf) "Показать текстом" else "Показать страницы PDF") },
             leadingIcon = { Icon(AppIcons.Description, contentDescription = null) },
@@ -2344,13 +2337,13 @@ fun ReaderActions(state: AppState, s: ReaderSession) {
         HorizontalDivider()
         MenuGroup("Переводы")
         DropdownMenuItem(
-            text = { Text(s.trAll?.let { "Перевожу урок: $it" } ?: "Перевести весь урок") },
+            text = { Text(s.trAll?.let { "Перевожу предложения: $it" } ?: "Перевести все предложения") },
             leadingIcon = { Icon(AppIcons.Translate, contentDescription = null) },
             enabled = s.trAll == null,
             onClick = { menu = false; s.translateAll() },
         )
         if (hasPins) DropdownMenuItem(
-            text = { Text("Слова с переводом (${s.markedWords().size})") },
+            text = { Text("Список слов с переводом (${s.markedWords().size})") },
             leadingIcon = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = null) },
             onClick = { menu = false; words = true },
         )
@@ -2359,7 +2352,7 @@ fun ReaderActions(state: AppState, s: ReaderSession) {
             onClick = { menu = false; s.toggleHideTr() },
         )
         if (hasPins) DropdownMenuItem(
-            text = { Text("Снять переводы над словами (${s.pins.size + s.phrasePins.size})") },
+            text = { Text("Убрать все переводы над словами (${s.pins.size + s.phrasePins.size})") },
             onClick = { s.clearPins(); menu = false },
         )
         HorizontalDivider()
@@ -2389,7 +2382,7 @@ fun ReaderActions(state: AppState, s: ReaderSession) {
             onClick = { menu = false; s.detectLevel() },
         )
         DropdownMenuItem(
-            text = { Text("Весь текст…") },
+            text = { Text("Править весь текст…") },
             leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
             enabled = s.paragraphs != null && s.aiClean == null,
             onClick = { menu = false; s.fullTextOpen = true },
@@ -2401,7 +2394,7 @@ fun ReaderActions(state: AppState, s: ReaderSession) {
             onClick = { menu = false; s.askAiClean = true },
         )
         if (!s.local) DropdownMenuItem(
-            text = { Text("Исправить разбивку…") },
+            text = { Text("Исправить деление на предложения…") },
             leadingIcon = { Icon(Icons.Filled.Build, contentDescription = null) },
             onClick = { menu = false; state.checkLessons(s.lang, listOf(Lesson(s.lesson.id, s.title)), s.title) },
         )
@@ -2473,7 +2466,7 @@ internal fun Modifier.trPull(fontSp: Float, gap: Int): Modifier = if (gap >= 100
     },
 )
 
-/** ⋮ → «Вид…»: size, page, font, spacing, book mode of the reader, changed live over the open lesson. */
+/** ⋮ → «Настройки чтения…» (also in the sentence menu): size, page, font, spacing, book mode, changed live over the open lesson. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LookSheet(s: ReaderSession) {
@@ -2491,17 +2484,6 @@ fun LookSheet(s: ReaderSession) {
             }
             ReadingLook(s.app, withApp = false)
         }
-    }
-}
-
-/** Text size in a menu as one row "Размер текста  A−  18  A+"; the menu stays open for several taps. */
-@Composable
-private fun FontSizeRow(s: ReaderSession) {
-    Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Размер текста", Modifier.padding(end = 8.dp), style = MaterialTheme.typography.bodyLarge)
-        TextButton(onClick = { s.changeFont(-2) }) { Text("A−") }
-        Text("${s.font}", style = MaterialTheme.typography.labelLarge)
-        TextButton(onClick = { s.changeFont(+2) }) { Text("A+") }
     }
 }
 
@@ -2551,15 +2533,16 @@ private fun ReaderHelp(onClose: () -> Unit) {
             "В тексте плеера: нажатие на слово — звук с начала этого предложения; долгое нажатие — меню у слова: перевод слова, " +
                 "перевод предложения, начало / конец повтора. Протянуть по словам — перевод словосочетания.",
             "Значок закладки вверху плеера — аудиозакладка на звучащее место; список — ⋮ → «Аудиозакладки» и общий экран закладок.",
-            "⏮ ⏭ — к предыдущему / следующему предложению, ↺ ↻ — на 10 секунд назад / 30 вперёд, скорость — слева.",
-            "🔁 — повтор участка: это предложение, последние или следующие 1 / 2 / 3 / 5 минут, свой участок A–B, пауза между повторами.",
+            "Под текстом: скорость — слева, ↺ ↻ — на 10 секунд назад / 30 вперёд, справа — очередь.",
+            "Кнопка «Повтор» — повтор участка: это предложение, последние или следующие 1 / 2 / 3 / 5 минут, свой участок A–B, " +
+                "пауза между повторами; ✕ рядом с ней выключает повтор.",
             "Играет и в фоне: управление в шторке, на экране блокировки и кнопками наушников.",
         ),
         "Меню и кнопки" to listOf(
             "⋮ → «Определить уровень (ИИ)» — ИИ оценивает текст (A1–C2) и сохраняет уровень урока.",
             "Закладка вверху — закладки этого урока; все закладки — в библиотеке.",
             "«Чат» внизу — разговор с ИИ о всём тексте.",
-            "⋮ → «Настройки чтения…»: фон страницы, цвет выделения слов, расстояния, сколько экран не гаснет.",
+            "⋮ → «Настройки чтения…» (лист поверх урока): размер текста, фон страницы, шрифт, расстояния, поля, книжный режим.",
             "⋮ → «Текст»: размер текста (A− / A+), книжный режим. «Переводы»: перевести весь урок, слова с переводом, снять переводы. «Урок»: слушать в плеере, уровень, обработать текст с ИИ, исправить разбивку. Удалить урок — в самом низу.",
         ),
     )
@@ -3713,12 +3696,10 @@ private fun SentenceMenu(s: ReaderSession, id: Int, text: String) {
                 onClick = { open = false; s.listenFrom(id) },
             )
             HorizontalDivider()
-            FontSizeRow(s)
-            HorizontalDivider()
             DropdownMenuItem(
-                text = { Text("Отзыв / задача") },
-                leadingIcon = { Icon(AppIcons.Chat, contentDescription = null) },
-                onClick = { open = false; s.openFeedback() },
+                text = { Text("Настройки чтения…") },
+                leadingIcon = { Icon(Icons.Filled.Settings, contentDescription = null) },
+                onClick = { open = false; s.lookOpen = true },
             )
         }
     }

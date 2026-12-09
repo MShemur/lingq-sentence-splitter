@@ -403,7 +403,7 @@ private fun titleOf(state: AppState, s: Screen): String = when (s) {
     Screen.SettingsTranslation -> "Перевод и ИИ"
     Screen.SettingsPrompts -> "Промпты ИИ"
     Screen.SettingsUpdates -> "Обновления"
-    Screen.SettingsReading -> "Чтение"
+    Screen.SettingsReading -> "Настройки чтения"
     Screen.SettingsApp -> "Вид приложения"
     Screen.SettingsTts -> "Озвучка"
     Screen.SettingsSpeech -> "Распознавание речи"
@@ -1016,12 +1016,12 @@ private fun ImportScreen(state: AppState, s: ImportSession) {
             Box {
                 OutlinedButton(onClick = { courseMenu = true }, modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        if (s.newCourse) "➕ Новый курс" else s.course?.title ?: if (state.courses == null) "Загрузка курсов…" else "Выберите курс",
+                        if (s.newCourse) "Новый курс" else s.course?.title ?: if (state.courses == null) "Загрузка курсов…" else "Выберите курс",
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
                 DropdownMenu(expanded = courseMenu, onDismissRequest = { courseMenu = false }) {
-                    DropdownMenuItem(text = { Text("➕ Новый курс…") }, onClick = {
+                    DropdownMenuItem(text = { Text("Новый курс…") }, leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null) }, onClick = {
                         s.newCourse = true
                         if (s.newCourseTitle.isBlank()) {
                             s.newCourseTitle = (if (s.pasteMode) s.pasteTitle else s.sourceName.substringBeforeLast('.'))

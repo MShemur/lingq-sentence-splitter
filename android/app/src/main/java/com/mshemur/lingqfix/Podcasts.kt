@@ -979,7 +979,8 @@ private fun FeedBody(s: PodcastSession, p: Podcast) {
                 SwipeToDismissBox(
                     swipe,
                     backgroundContent = {
-                        val right = swipe.dismissDirection == SwipeToDismissBoxValue.StartToEnd
+                        // the episode that plays now does not go to the queue: no hint for it
+                        val right = swipe.dismissDirection == SwipeToDismissBoxValue.StartToEnd && !on
                         val left = swipe.dismissDirection == SwipeToDismissBoxValue.EndToStart
                         Row(
                             Modifier.fillMaxSize().background(
@@ -1103,12 +1104,14 @@ private fun EpisodeDetails(s: PodcastSession, p: Podcast, ep: Episode, key: Stri
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     DetailAction(if (queued) AppIcons.Queue else Icons.Filled.Add, if (queued) "В очереди" else "В очередь", Modifier) { queueMenu = true }
                     DropdownMenu(expanded = queueMenu, onDismissRequest = { queueMenu = false }) {
-                        DropdownMenuItem(text = { Text("В начало очереди") }, onClick = { queueMenu = false; PlayQueue.addFirst(ctx, pe); s.app.say("В начале очереди") })
+                        DropdownMenuItem(text = { Text("В начало очереди") }, onClick = { queueMenu = false; PlayQueue.addFirst(ctx, pe); s.app.sayUndo("В начале очереди") { PlayQueue.remove(ctx, pe.key) } })
                         DropdownMenuItem(
                             text = { Text("В конец очереди") },
-                            onClick = { queueMenu = false; PlayQueue.remove(ctx, pe.key); PlayQueue.add(ctx, pe); s.app.say("В конце очереди") },
+                            onClick = { queueMenu = false; PlayQueue.remove(ctx, pe.key); PlayQueue.add(ctx, pe); s.app.sayUndo("В конце очереди") { PlayQueue.remove(ctx, pe.key) } },
                         )
-                        if (queued) DropdownMenuItem(text = { Text("Убрать из очереди") }, onClick = { queueMenu = false; PlayQueue.remove(ctx, pe.key) })
+                        if (queued) DropdownMenuItem(text = { Text("Убрать из очереди") }, onClick = {
+                            queueMenu = false; PlayQueue.remove(ctx, pe.key); s.app.sayUndo("Убрано из очереди") { PlayQueue.add(ctx, pe) }
+                        })
                     }
                 }
             }

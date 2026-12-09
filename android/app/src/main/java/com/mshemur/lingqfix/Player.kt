@@ -31,6 +31,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -416,7 +417,7 @@ private fun PlayerActions(s: ReaderSession, onMarks: () -> Unit) {
             if (pod != null) {
                 // a podcast episode: no bookmarks; it can go to LingQ as a lesson or its podcast opens
                 DropdownMenuItem(
-                    text = { Text("Загрузить как урок") },
+                    text = { Text("В уроки") },
                     onClick = { menu = false; if (pod.audio.isNotBlank()) Pod.toLesson(s.app, pod) },
                 )
                 DropdownMenuItem(
@@ -523,7 +524,7 @@ private fun MarksSheet(s: ReaderSession, onClose: () -> Unit) {
             "Пока нет. Значок закладки вверху плеера отмечает место, которое звучит сейчас.",
             Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        else LazyColumn(Modifier.padding(bottom = 24.dp)) {
+        else LazyColumn(Modifier.padding(bottom = 24.dp).navigationBarsPadding()) {
             itemsIndexed(marks, key = { _, b -> BookmarkStore.key(b) }) { _, b ->
                 ListItem(
                     headlineContent = { Text(b.text.ifBlank { "—" }, maxLines = 2, overflow = TextOverflow.Ellipsis) },

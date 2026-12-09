@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -268,10 +269,10 @@ fun EpisodeSheet(state: AppState, j: BgJob, onClose: () -> Unit) {
             Text("Курс", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             Box {
                 OutlinedButton(onClick = { pickCourse = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text(course?.title?.ifBlank { "Курс ${course?.id}" } ?: "➕ Новый курс", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(course?.title?.ifBlank { "Курс ${course?.id}" } ?: "Новый курс", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 DropdownMenu(expanded = pickCourse, onDismissRequest = { pickCourse = false }) {
-                    DropdownMenuItem(text = { Text("➕ Новый курс…") }, onClick = { course = null; cover = true; pickCourse = false })
+                    DropdownMenuItem(text = { Text("Новый курс…") }, leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null) }, onClick = { course = null; cover = true; pickCourse = false })
                     list.forEach { c ->
                         DropdownMenuItem(text = { Text(c.title.ifBlank { "Курс ${c.id}" }) }, onClick = { course = c; cover = false; pickCourse = false })
                     }

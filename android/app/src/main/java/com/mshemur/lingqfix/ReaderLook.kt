@@ -234,8 +234,8 @@ fun SettingsReading(state: AppState) {
 }
 
 /**
- * The reading look: [withApp] = with the app colours / theme (Settings → Чтение); without them it is the «Вид» sheet
- * of the reader (⋮ → Вид…), where it changes the lesson that is open, without leaving it.
+ * The reading look: [withApp] = with the app colours / theme (Settings → Чтение); without them it is the «Настройки чтения» sheet
+ * of the reader (⋮ → Настройки чтения…), where it changes the lesson that is open, without leaving it.
  */
 @Composable
 fun ColumnScope.ReadingLook(state: AppState, withApp: Boolean) {
@@ -396,21 +396,18 @@ fun ColumnScope.ReadingLook(state: AppState, withApp: Boolean) {
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        GroupHeader("Режим")
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.material3.Icon(AppIcons.Book, contentDescription = null, Modifier.padding(end = 8.dp), tint = MaterialTheme.colorScheme.primary)
-            Text("Книжный режим", style = MaterialTheme.typography.titleSmall)
-        }
         Row(
             Modifier.fillMaxWidth().clickable { state.applyPrefs { readerBook = !state.book } }.padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                "Текст на весь экран без системных панелей, сверху — строка урока. Абзацы с красной строки, предложение может " +
-                    "продолжаться на следующей странице, длинные слова переносятся по слогам, " +
-                    "перевод над словом не раздвигает строки. С фоном «Как в системе» — цвет бумаги.",
-                Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
-            )
+            androidx.compose.material3.Icon(AppIcons.Book, contentDescription = null, Modifier.padding(end = 12.dp), tint = MaterialTheme.colorScheme.primary)
+            Column(Modifier.weight(1f)) {
+                Text("Книжный режим", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "На весь экран, без системных панелей, страницы как в книге",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             androidx.compose.material3.Switch(checked = state.book, onCheckedChange = { v -> state.applyPrefs { readerBook = v } })
         }
 

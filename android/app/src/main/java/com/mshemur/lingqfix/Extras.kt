@@ -227,6 +227,7 @@ fun MiniPlayer(state: AppState) {
                         contentDescription = if (AudioEngine.playing) "Пауза" else "Слушать", modifier = Modifier.size(30.dp),
                     )
                 }
+                IconButton(onClick = { AudioEngine.seekBy(SEEK_FWD) }) { Icon(AppIcons.Forward, contentDescription = "Вперёд на 30 секунд") }
                 // stops the sound and hides the bar until something is played again
                 IconButton(onClick = { AudioEngine.stop() }) { Icon(Icons.Filled.Close, contentDescription = "Остановить") }
             }

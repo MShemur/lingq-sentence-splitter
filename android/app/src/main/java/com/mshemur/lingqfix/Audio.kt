@@ -501,7 +501,7 @@ fun fmtTime(ms: Long): String {
 const val SEEK_BACK = 10_000L
 const val SEEK_FWD = 30_000L
 
-/** Player under the text: time line, play/pause, ±5 s, previous/next sentence, speed, loop. */
+/** Player under the text: time line, speed, 10 s back, play / pause, 30 s forward, queue, loop. */
 @Composable
 fun AudioBar(s: ReaderSession) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -574,7 +574,8 @@ fun AudioBar(s: ReaderSession) {
                         fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
-                SeekButton(back = true, enabled = mine) { AudioEngine.seekBy(-SEEK_BACK) }
+                // an Anki deck goes sentence by sentence, like the headphone keys
+                SeekButton(back = true, enabled = mine) { if (isAnkiKey(AudioEngine.key)) Anki.headStep(-1) else AudioEngine.seekBy(-SEEK_BACK) }
                 val playing = mine && AudioEngine.playing
                 Surface(
                     onClick = { s.togglePlay() }, shape = androidx.compose.foundation.shape.CircleShape,
@@ -588,7 +589,7 @@ fun AudioBar(s: ReaderSession) {
                         )
                     }
                 }
-                SeekButton(back = false, enabled = mine) { AudioEngine.seekBy(SEEK_FWD) }
+                SeekButton(back = false, enabled = mine) { if (isAnkiKey(AudioEngine.key)) Anki.headStep(1) else AudioEngine.seekBy(SEEK_FWD) }
                 Surface(
                     onClick = { queueSheet = true }, shape = RoundedCornerShape(12.dp),
                     color = androidx.compose.ui.graphics.Color.Transparent, modifier = Modifier.weight(1f).height(48.dp),
@@ -611,9 +612,9 @@ fun AudioBar(s: ReaderSession) {
                         Icon(AppIcons.Repeat, contentDescription = null, Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            if (looping) "Повтор ${AudioEngine.loopLabel()}" + (if (AudioEngine.repeats > 0) " · ${AudioEngine.repeats + 1}-й раз" else "")
+                            if (looping) "Повтор ${AudioEngine.loopLabel()}" + (if (AudioEngine.repeats > 0) " · ${AudioEngine.repeats + 1}×" else "")
                             else "Повтор",
-                            maxLines = 1,
+                            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         )
                     }
                     if (looping) IconButton(onClick = { AudioEngine.clearLoop() }) {
