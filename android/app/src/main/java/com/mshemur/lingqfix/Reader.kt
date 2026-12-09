@@ -2317,11 +2317,6 @@ fun ReaderActions(state: AppState, s: ReaderSession) {
     ) {
         val hasPins = s.pins.isNotEmpty() || s.phrasePins.isNotEmpty()
         MenuGroup("Текст")
-        DropdownMenuItem(
-            text = { Text("Вид…") },
-            leadingIcon = { Icon(AppIcons.Tune, contentDescription = null) },
-            onClick = { menu = false; s.lookOpen = true },
-        )
         FontSizeRow(s)
         DropdownMenuItem(
             text = { Text("Книжный режим") },
@@ -2343,7 +2338,8 @@ fun ReaderActions(state: AppState, s: ReaderSession) {
         DropdownMenuItem(
             text = { Text("Настройки чтения…") },
             leadingIcon = { Icon(Icons.Filled.Settings, contentDescription = null) },
-            onClick = { menu = false; state.go(Screen.SettingsReading) },
+            // a sheet over the lesson (the same settings as Settings → Чтение), the lesson stays open under it
+            onClick = { menu = false; s.lookOpen = true },
         )
         HorizontalDivider()
         MenuGroup("Переводы")
@@ -2486,7 +2482,7 @@ fun LookSheet(s: ReaderSession) {
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Вид", style = MaterialTheme.typography.titleLarge)
+            Text("Настройки чтения", style = MaterialTheme.typography.titleLarge)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Размер текста", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                 TextButton(onClick = { s.changeFont(-2) }) { Text("A−") }
