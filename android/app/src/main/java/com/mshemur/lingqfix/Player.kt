@@ -57,6 +57,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Button
@@ -138,25 +139,38 @@ fun PlayerScreen(state: AppState) {
             IconButton(onClick = { expanded = false }) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Свернуть текст") }
             Text(s.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             PlayerActions(s, onMarks = { marks = true })
-        } else Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            CollapseButton(state)
-            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(56.dp)) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(AppIcons.Headphones, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
-                }
+        } else Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 8.dp)) {
+            // like Snipd: «свернуть» alone on the left, the menu on the right; below them the episode
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                CollapseButton(state)
+                Spacer(Modifier.weight(1f))
+                PlayerActions(s, onMarks = { marks = true })
             }
-            // the title opens the list of lessons (like the playlist title in music apps)
-            Column(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable { picker = true }.padding(horizontal = 12.dp, vertical = 4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(s.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Другой урок", modifier = Modifier.size(20.dp))
+            // the episode: its picture, title and podcast / course; a tap opens the list of lessons
+            Row(
+                Modifier.fillMaxWidth().padding(top = 12.dp, end = 4.dp).clip(RoundedCornerShape(12.dp))
+                    .clickable { picker = true }.padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val img = s.lesson.imageUrl
+                if (img.isNotBlank()) PodArt(img, s.title, Modifier.size(64.dp), radius = 10.dp)
+                else Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(64.dp)) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(AppIcons.Headphones, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                    }
                 }
-                if (s.lesson.courseTitle.isNotBlank()) Text(
-                    s.lesson.courseTitle, style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
+                Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                    Text(
+                        s.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    if (s.lesson.courseTitle.isNotBlank()) Text(
+                        s.lesson.courseTitle, style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Icon(Icons.Filled.KeyboardArrowRight, contentDescription = "Другой урок", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            PlayerActions(s, onMarks = { marks = true })
         }
         val paras = s.paragraphs
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -270,7 +284,8 @@ private fun TextWindow(s: ReaderSession, modifier: Modifier, onOpen: () -> Unit)
                 },
             )
         },
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        // no tile behind the text (like Snipd): the text stands on the page itself
+        colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
     ) {
     Box(Modifier.fillMaxSize()) {
         // the lines move up softly to the next sentence (down when going back) instead of jumping
@@ -287,20 +302,22 @@ private fun TextWindow(s: ReaderSession, modifier: Modifier, onOpen: () -> Unit)
             label = "sentence",
             modifier = Modifier.fillMaxSize(),
         ) { i ->
-        Column(
-            Modifier.fillMaxSize().padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
-        ) {
+        // the sentence sounding (bold) and the next one after it, faded, in one flow (like Snipd)
+        Column(Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, top = 28.dp, bottom = 8.dp)) {
             val size = s.font.toFloat()
-            list.getOrNull(i - 1)?.let {
-                Text(it.text, fontSize = (size * 1.15f).sp, lineHeight = (size * 1.5f).sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f), maxLines = 3, overflow = TextOverflow.Ellipsis)
-            }
-            list.getOrNull(i)?.let {
-                Text(it.text, fontSize = (size * 1.55f).sp, lineHeight = (size * 2f).sp, fontWeight = FontWeight.Bold)
-            }
-            list.getOrNull(i + 1)?.let {
-                Text(it.text, fontSize = (size * 1.15f).sp, lineHeight = (size * 1.5f).sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f), maxLines = 3, overflow = TextOverflow.Ellipsis)
-            }
+            val faded = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.32f)
+            val next = list.getOrNull(i + 1)?.text
+            Text(
+                androidx.compose.ui.text.buildAnnotatedString {
+                    append(list.getOrNull(i)?.text.orEmpty())
+                    if (next != null) {
+                        pushStyle(androidx.compose.ui.text.SpanStyle(color = faded))
+                        append(" "); append(next)
+                        pop()
+                    }
+                },
+                fontSize = (size * 1.35f).sp, lineHeight = (size * 1.8f).sp, fontWeight = FontWeight.Bold,
+            )
         }
         }
         if (shift != 0) Text(
