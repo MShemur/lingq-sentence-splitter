@@ -98,41 +98,51 @@ fun SettingsRoot(state: AppState) {
     val p = state.prefs
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val audioMb = remember { AudioCache.size(ctx) / 1_048_576 }
-    var ttsOpen by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        ListGroup("Сервисы")
+        ListGroup("Язык и источник")
         SectionItem(
             Icons.Filled.AccountCircle, "Источник уроков",
-            (if (state.backend == "server") "Свой сервер" else if (state.apiKey.isBlank()) "Ключ не задан" else "Ключ задан") + " · язык ${state.lang}",
+            (if (state.backend == "server") "Свой сервер" else if (state.apiKey.isBlank()) "Ключ не задан" else "LingQ") + " · язык ${state.lang}",
         ) { state.go(Screen.SettingsLingq) }
+
+        HorizontalDivider(Modifier.padding(top = 8.dp))
+        ListGroup("ИИ и голос")
         SectionItem(
             Icons.Filled.Create, "Перевод и ИИ",
             when (p.translator) { "gemini" -> "Gemini · ${p.geminiModel}"; "openai" -> "ИИ · ${p.aiModel}"; else -> if (state.backend == "server") "Словарь сервера" else "LingQ" } + " → ${state.trLang}",
         ) { state.go(Screen.SettingsTranslation) }
+        SectionItem(AppIcons.Podcasts, "Озвучка", ttsSummary(p)) { state.go(Screen.SettingsTts) }
         SectionItem(
             AppIcons.Mic, "Распознавание речи",
             sttProvider(p.sttProvider).let { it.name + if (sttKeyFor(p, it).isBlank()) " · ключ не задан" else " · ключ задан" },
         ) { state.go(Screen.SettingsSpeech) }
-        SectionItem(AppIcons.Podcasts, "Озвучка", ttsSummary(p)) { ttsOpen = true }
 
         HorizontalDivider(Modifier.padding(top = 8.dp))
-        ListGroup("Чтение и звук")
+        ListGroup("Вид и чтение")
+        SectionItem(
+            AppIcons.Tune, "Вид приложения",
+            (APP_COLORS.firstOrNull { it.key == state.appColor }?.name ?: "Цвета как в системе") + " · " +
+                when (state.appDark) { "light" -> "светлая"; "dark" -> "тёмная"; else -> "тема как в системе" },
+        ) { state.go(Screen.SettingsApp) }
         SectionItem(
             AppIcons.Book, "Чтение",
             (readerThemeOf(state.readerTheme)?.name ?: "Фон как в системе") + " · выделение: " +
                 (HIGHLIGHTS.firstOrNull { it.key == state.highlight }?.name?.lowercase() ?: ""),
         ) { state.go(Screen.SettingsReading) }
+
+        HorizontalDivider(Modifier.padding(top = 8.dp))
+        ListGroup("Плеер")
         SectionItem(AppIcons.Headphones, "Плеер", "Наушники · кэш аудио $audioMb МБ") {
             state.go(Screen.SettingsPlayer)
         }
 
         HorizontalDivider(Modifier.padding(top = 8.dp))
-        ListGroup("Данные")
+        ListGroup("Синхронизация и копии")
         SectionItem(
             Icons.Filled.Refresh, "Синхронизация",
             when {
                 !state.sync.enabled -> "Выключена"
-                state.sync.lastError != null -> "Ошибка"
+                state.sync.lastError != null -> "Ошибка: ${state.sync.lastError}"
                 else -> "Включена"
             },
         ) { state.go(Screen.SettingsSync) }
@@ -142,31 +152,15 @@ fun SettingsRoot(state: AppState) {
 
         HorizontalDivider(Modifier.padding(top = 8.dp))
         ListGroup("Приложение")
-        SectionItem(Icons.Filled.Build, "Обновления", "Версия ${BuildConfig.VERSION_NAME}") {
-            state.go(Screen.SettingsUpdates)
-        }
-        SectionItem(Icons.Filled.Info, "Журнал действий", "Для сообщения об ошибке · хранится 2 дня") {
-            state.go(Screen.Log)
-        }
+        SectionItem(
+            Icons.Filled.Build, "Обновления",
+            state.update?.let { "Доступна версия ${it.versionName} — установить" } ?: "Версия ${BuildConfig.VERSION_NAME}",
+        ) { state.go(Screen.SettingsUpdates) }
         SectionItem(AppIcons.Chat, "Отзыв / задача", "Написать, что поправить; Claude отвечает здесь") {
             state.go(Screen.Feedback)
         }
-    }
-    if (ttsOpen) TtsDialog(state) { ttsOpen = false }
-}
-
-/** Settings → Озвучка as a full-screen page over the settings list (a Dialog, so no new Screen entry is needed). */
-@Composable
-fun TtsDialog(state: AppState, onClose: () -> Unit) {
-    PageDialog(onClose) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.fillMaxSize()) {
-                Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") }
-                    Text("Озвучка", style = MaterialTheme.typography.titleLarge)
-                }
-                Box(Modifier.weight(1f)) { SettingsTts(state) }
-            }
+        SectionItem(Icons.Filled.Info, "Журнал действий", "Для сообщения об ошибке · хранится 2 дня") {
+            state.go(Screen.Log)
         }
     }
 }
@@ -612,7 +606,7 @@ fun SettingsPrompts(state: AppState) {
         OutlinedTextField(pChatT, { pChatT = it; p.promptChatText = it }, Modifier.fillMaxWidth(), label = { Text("Чат о всём тексте") }, minLines = 3)
         OutlinedTextField(pClean, { pClean = it; p.promptClean = it }, Modifier.fillMaxWidth(), label = { Text("Очистка текста при загрузке") }, minLines = 3)
         OutlinedTextField(pLevel, { pLevel = it; p.promptLevel = it }, Modifier.fillMaxWidth(), label = { Text("Уровень текста (JSON: cefr, why)") }, minLines = 3)
-        OutlinedButton(onClick = {
+        val reset: () -> Unit = {
             pWord = Prompts.WORD; pSent = Prompts.SENTENCE; pChatS = Prompts.CHAT_SENTENCE; pChatT = Prompts.CHAT_TEXT
             pRetr = Prompts.RETRANSLATE; p.promptRetranslate = pRetr
             pChatW = Prompts.CHAT_WORD; p.promptChatWord = pChatW
@@ -620,7 +614,16 @@ fun SettingsPrompts(state: AppState) {
             pLevel = Prompts.LEVEL; p.promptLevel = pLevel
             p.promptWord = pWord; p.promptSentence = pSent; p.promptChatSentence = pChatS; p.promptChatText = pChatT
             state.say("Стандартные промпты восстановлены")
-        }) { Text("Вернуть стандартные") }
+        }
+        var askReset by remember { mutableStateOf(false) }
+        if (askReset) androidx.compose.material3.AlertDialog(
+            onDismissRequest = { askReset = false },
+            title = { Text("Вернуть стандартные промпты?") },
+            text = { Text("Все промпты выше заменятся стандартными, ваши правки пропадут.") },
+            confirmButton = { TextButton(onClick = { askReset = false; reset() }) { Text("Вернуть") } },
+            dismissButton = { TextButton(onClick = { askReset = false }) { Text("Отмена") } },
+        )
+        OutlinedButton(onClick = { askReset = true }) { Text("Вернуть стандартные") }
     }
 }
 
@@ -671,10 +674,15 @@ fun SettingsPlayer(state: AppState) {
         HorizontalDivider()
         Text("Кэш аудио", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         Hint("Скачанные выпуски и куски для распознавания: $mb МБ. Старше 30 дней удаляются сами.")
-        OutlinedButton(
-            onClick = { AudioCache.clear(ctx); mb = 0; state.say("Кэш аудио очищен") },
-            enabled = mb > 0, modifier = Modifier.fillMaxWidth(),
-        ) { Text("Очистить кэш аудио") }
+        var askClear by remember { mutableStateOf(false) }
+        if (askClear) androidx.compose.material3.AlertDialog(
+            onDismissRequest = { askClear = false },
+            title = { Text("Очистить кэш аудио?") },
+            text = { Text("Удалятся скачанные выпуски подкастов и куски для распознавания ($mb МБ). Выпуски потом скачаются заново.") },
+            confirmButton = { TextButton(onClick = { askClear = false; AudioCache.clear(ctx); mb = 0; state.say("Кэш аудио очищен") }) { Text("Очистить") } },
+            dismissButton = { TextButton(onClick = { askClear = false }) { Text("Отмена") } },
+        )
+        OutlinedButton(onClick = { askClear = true }, enabled = mb > 0, modifier = Modifier.fillMaxWidth()) { Text("Очистить кэш аудио") }
     }
 }
 

@@ -29,6 +29,8 @@ sealed interface Screen {
     data object SettingsPrompts : Screen
     data object SettingsUpdates : Screen
     data object SettingsReading : Screen
+    data object SettingsApp : Screen
+    data object SettingsTts : Screen
     data object SettingsSpeech : Screen
     data object SettingsPlayer : Screen
     class Podcasts(val session: PodcastSession) : Screen

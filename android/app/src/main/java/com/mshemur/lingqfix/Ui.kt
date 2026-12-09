@@ -272,6 +272,8 @@ fun App(state: AppState) {
                     Screen.SettingsPrompts -> SettingsPrompts(state)
                     Screen.SettingsUpdates -> SettingsUpdates(state)
                     Screen.SettingsReading -> SettingsReading(state)
+                    Screen.SettingsApp -> SettingsApp(state)
+                    Screen.SettingsTts -> SettingsTts(state)
                     Screen.SettingsSpeech -> SettingsSpeech(state)
                     Screen.SettingsPlayer -> SettingsPlayer(state)
                     is Screen.Podcasts -> PodcastsScreen(state, screen.session)
@@ -402,6 +404,8 @@ private fun titleOf(state: AppState, s: Screen): String = when (s) {
     Screen.SettingsPrompts -> "Промпты ИИ"
     Screen.SettingsUpdates -> "Обновления"
     Screen.SettingsReading -> "Чтение"
+    Screen.SettingsApp -> "Вид приложения"
+    Screen.SettingsTts -> "Озвучка"
     Screen.SettingsSpeech -> "Распознавание речи"
     Screen.SettingsPlayer -> "Плеер"
     is Screen.Podcasts -> "Подкасты"
