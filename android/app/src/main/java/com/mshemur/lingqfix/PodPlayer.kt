@@ -152,6 +152,9 @@ object Pod {
         ctx.getSharedPreferences("audio", Context.MODE_PRIVATE).edit().putString("podNow", ep.toJson().toString()).apply()
     }
 
+    /** The last episode played, if any. */
+    fun last(ctx: Context): PodEpisode? = now.value ?: savedNow(ctx)
+
     /** The last episode played if it is [key] (the mini player resumes it after a restart). */
     fun saved(ctx: Context, key: String): PodEpisode? = now.value?.takeIf { it.key == key } ?: savedNow(ctx)?.takeIf { it.key == key }
 

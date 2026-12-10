@@ -680,7 +680,9 @@ class AppState(val ctx: Context) {
         runCatching {
             val o = org.json.JSONObject(ctx.getSharedPreferences("audio", android.content.Context.MODE_PRIVATE).getString("lastPlayed", null)!!)
             LastPlayed(o.getString("key"), o.optString("title"), o.optString("image"))
-        }.getOrNull(),
+        }.getOrNull()
+            // nothing saved yet (first start of this version): the last podcast episode the player remembers
+            ?: Pod.last(ctx)?.let { LastPlayed(it.key, it.title, it.cover) },
     )
 
     /** A lesson ("de_123") or a podcast episode can be resumed from the mini player; Anki decks and the rest not. */
