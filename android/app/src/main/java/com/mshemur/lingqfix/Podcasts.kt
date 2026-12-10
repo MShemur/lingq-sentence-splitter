@@ -796,7 +796,6 @@ fun PodcastsScreen(state: AppState, s: PodcastSession) {
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column(Modifier.padding(top = 16.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Подкасты", Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
                 OutlinedTextField(
                     s.query, { s.query = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(50),
                     placeholder = { Text("Подкаст или RSS", maxLines = 1) },

@@ -658,6 +658,55 @@ class AppState(val ctx: Context) {
         AudioEngine.onListen = { k, t, i, u -> onListen(k, t, i, u) }
         AudioEngine.onDuration = { k, ms -> onDuration(k, ms) }
         AudioEngine.onEnded = { k -> PlayQueue.ended(this, k) }
+        // remember what sounds (lesson or podcast episode): the mini player offers it again after ✕ or a restart
+        // (Dispatchers.Main, not immediate: runs after the constructor, when lastPlayed below exists)
+        scope.launch(Dispatchers.Main) {
+            androidx.compose.runtime.snapshotFlow { Triple(AudioEngine.key, AudioEngine.title, AudioEngine.image) }.collect { (k, t, i) ->
+                if (k != null && resumable(k)) {
+                    val l = LastPlayed(k, t, i)
+                    lastPlayed = l
+                    ctx.getSharedPreferences("audio", android.content.Context.MODE_PRIVATE).edit()
+                        .putString("lastPlayed", org.json.JSONObject().put("key", l.key).put("title", l.title).put("image", l.image).toString())
+                        .apply()
+                }
+            }
+        }
+    }
+
+    /** The last lesson / episode that sounded; the mini player shows it to resume when nothing is loaded. */
+    data class LastPlayed(val key: String, val title: String, val image: String)
+
+    var lastPlayed by mutableStateOf(
+        runCatching {
+            val o = org.json.JSONObject(ctx.getSharedPreferences("audio", android.content.Context.MODE_PRIVATE).getString("lastPlayed", null)!!)
+            LastPlayed(o.getString("key"), o.optString("title"), o.optString("image"))
+        }.getOrNull(),
+    )
+
+    /** A lesson ("de_123") or a podcast episode can be resumed from the mini player; Anki decks and the rest not. */
+    private fun resumable(k: String) = isPodKey(k) || Regex("^[a-z]{2,3}_\\d+$").matches(k)
+
+    /** ✕ on the resume bar: forget the last one, the bar goes away. */
+    fun forgetLast() {
+        lastPlayed = null
+        ctx.getSharedPreferences("audio", android.content.Context.MODE_PRIVATE).edit().remove("lastPlayed").apply()
+    }
+
+    /** Plays the last lesson / episode again from its saved place; [open] = also open the player tab. */
+    fun resumeLast(open: Boolean) {
+        val l = lastPlayed ?: return
+        if (isPodKey(l.key)) {
+            val ep = Pod.saved(ctx, l.key) ?: run { say("Выпуск не найден — откройте его в подкастах"); return }
+            Pod.play(this, ep, switch = open)
+            return
+        }
+        val lang = l.key.substringBefore('_')
+        val id = l.key.substringAfter('_').toIntOrNull() ?: return
+        val lesson = Lesson(id, l.title, l.image)
+        if (open) { playLesson(lang, lesson); return }
+        val cur = player
+        if (cur != null && cur.lesson.id == id && cur.lang == lang) cur.togglePlay()
+        else player = ReaderSession(this, lang, lesson).apply { sentenceAtBottom = true; autoPlay = true; loadStarted = true; load() }
     }
 
     fun loadRecent() {

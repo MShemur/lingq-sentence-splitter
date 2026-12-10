@@ -211,7 +211,7 @@ fun App(state: AppState) {
             bottomBar = {
                 when (screen) {
                     is Screen.Reader -> if (!book) ReaderBottomBar(screen.session) else Unit
-                    Screen.Player -> if (state.player == null) MainTabs(state, screen) else Unit
+                    Screen.Player -> if (state.player == null) Column { MiniPlayer(state); MainTabs(state, screen) } else Unit
                     Screen.ReaderCourses, Screen.Anki -> Column { MiniPlayer(state); MainTabs(state, screen) }
                     is Screen.Podcasts -> if (state.stack.size == 1) Column { MiniPlayer(state); MainTabs(state, screen) } else Column(Modifier.navigationBarsPadding()) { MiniPlayer(state) }
                     is Screen.Chat, is Screen.Import -> {}

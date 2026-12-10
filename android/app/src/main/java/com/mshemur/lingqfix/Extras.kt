@@ -197,6 +197,34 @@ fun TodayCard(state: AppState) {
 /** Thin bar while audio is loaded and the player tab is not on screen: cover, title, progress, play/pause. */
 @Composable
 fun MiniPlayer(state: AppState) {
+    // nothing loaded (after ✕ or a restart): the last lesson / episode to resume, ▶ plays it from its place
+    val last = state.lastPlayed
+    AnimatedVisibility(
+        visible = AudioEngine.key == null && last != null,
+        enter = slideInVertically { it } + fadeIn(),
+        exit = slideOutVertically { it } + fadeOut(),
+    ) {
+        if (last != null) Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, tonalElevation = 3.dp) {
+            Row(
+                Modifier.fillMaxWidth().clickable { state.resumeLast(open = true) }.padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Cover(last.image, last.title, Modifier.size(40.dp))
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    Text(last.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val at = AudioEngine.savedPos(state.ctx, last.key)
+                    Text(
+                        if (at > 0) "Продолжить с ${fmtTime(at)}" else "Продолжить",
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(onClick = { state.resumeLast(open = false) }) {
+                    Icon(Icons.Filled.PlayArrow, contentDescription = "Продолжить", modifier = Modifier.size(30.dp))
+                }
+                IconButton(onClick = { state.forgetLast() }) { Icon(Icons.Filled.Close, contentDescription = "Убрать") }
+            }
+        }
+    }
     // slides up from the bottom when audio starts, slides down when it is stopped; the size changes smoothly
     AnimatedVisibility(
         visible = AudioEngine.key != null,
