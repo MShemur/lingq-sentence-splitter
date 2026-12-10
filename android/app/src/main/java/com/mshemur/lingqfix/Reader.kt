@@ -2466,13 +2466,16 @@ private fun MarkedWordsDialog(s: ReaderSession, close: () -> Unit) {
 }
 
 /** Moves a translation above a word closer to it: [gap] % of the normal gap (100 = unchanged). */
-internal fun Modifier.trPull(fontSp: Float, gap: Int, room: Int = 100): Modifier = if (gap >= 100 && room >= 100) this else this.then(
+/** [up] (if given) gets how far the translation reaches above its slot, so the highlight can cover it. */
+internal fun Modifier.trPull(fontSp: Float, gap: Int, room: Int = 100, up: FloatArray? = null): Modifier =
+    if (gap >= 100 && room >= 100 && up == null) this else this.then(
     Modifier.layout { m, c ->
         val p = m.measure(c)
         val px = ((100 - gap.coerceIn(0, 100)) / 100f * fontSp * 0.45f).sp.roundToPx()
         val h = (p.height - px).coerceAtLeast(0)
         // [room] < 100: the line keeps only that part of the translation's height, the rest lies over the line above
         val keep = (h * room.coerceIn(0, 100) / 100f).toInt()
+        up?.set(0, maxOf(0, (h - keep) - px).toFloat())
         layout(p.width, keep) { p.place(0, px - (h - keep)) }
     },
 )
@@ -3297,17 +3300,25 @@ internal fun SentenceFlow(
                 val group = chunks.subList(i, j)
                 val pk = "${sent.id}:${ph.first.first}:${ph.first.last}"
                 val hlPhrase = LocalHighlight.current.bg
+                val phUp = remember(pk) { FloatArray(1) }
                 Column(
                     bottom.padding(end = (size * 0.3).dp)
-                        // one highlight over the translation and all the words (as for a single word)
-                        .drawBehind { if (s.trVisible(pk)) drawRoundRect(hlPhrase, cornerRadius = CornerRadius(4.dp.toPx())) },
+                        // one highlight over the translation and all the words (as for a single word), also the part of the
+                        // translation that lies over the line above («Строки раздвигаются под перевод» < 100 %)
+                        .drawBehind {
+                            if (s.trVisible(pk)) drawRoundRect(
+                                hlPhrase, topLeft = Offset(0f, -phUp[0]),
+                                size = androidx.compose.ui.geometry.Size(size.width, size.height + phUp[0]),
+                                cornerRadius = CornerRadius(4.dp.toPx()),
+                            )
+                        },
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     val pa by animateFloatAsState(if (s.trVisible(pk)) 1f else 0f, tween(600), label = "phraseTr")
                     Text(
                         ph.second.ifEmpty { "…" }, style = trStyle, maxLines = 3, textAlign = TextAlign.Center,
                         color = LocalHighlight.current.text,
-                        modifier = Modifier.trPull(size, s.trGap, s.trRoom).graphicsLayer { alpha = pa }.padding(horizontal = 1.dp),
+                        modifier = Modifier.trPull(size, s.trGap, s.trRoom, phUp).graphicsLayer { alpha = pa }.padding(horizontal = 1.dp),
                     )
                     FlowRow(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         group.forEachIndexed { n, c ->
@@ -3375,6 +3386,8 @@ private fun ChunkRow(
             val trShown = if (noTr) null else tr
             val hl = LocalHighlight.current.bg
             if (t.isWord) DisposableEffect(area, ref) { onDispose { s.wordCoords.remove(area to ref) } }
+            // how far the translation reaches above the word's slot: the highlight covers it too
+            val up = remember(area, ref) { FloatArray(1) }
             // the highlight is drawn: dragging a selection or opening the word window only redraws
             val mark = Modifier.drawBehind {
                 val c = when {
@@ -3384,7 +3397,12 @@ private fun ChunkRow(
                     else -> null
                 }
                 if (c != null) {
-                    if (t.isWord) drawRoundRect(c, cornerRadius = CornerRadius(4.dp.toPx())) else drawRect(c)
+                    // only while the translation shows above this word (a stale value must not stretch a plain highlight)
+                    val u = if (trShown != null && s.trVisible(ref.key()) && !(s.book && area == "text")) up[0] else 0f
+                    if (t.isWord) drawRoundRect(
+                        c, topLeft = Offset(0f, -u), size = androidx.compose.ui.geometry.Size(size.width, size.height + u),
+                        cornerRadius = CornerRadius(4.dp.toPx()),
+                    ) else drawRect(c)
                 }
             }
             if (s.book && area == "text" && trShown != null) {
@@ -3418,14 +3436,14 @@ private fun ChunkRow(
                 }
             } else {
             // a word with its translation above: one highlight over both (as on the iPad); hidden translations: the word only
-            val withTr = trShown != null && s.trVisible(ref.key()) && s.trRoom >= 100
+            val withTr = trShown != null && s.trVisible(ref.key())
             Column(if (withTr) mark else Modifier, horizontalAlignment = Alignment.CenterHorizontally) {
                 if (trShown != null) {
                     val a by animateFloatAsState(if (s.trVisible(ref.key())) 1f else 0f, tween(600), label = "wordTr")
                     Text(
                         trShown.ifEmpty { "…" }, style = trStyle, maxLines = 2,
                         color = if (s.provisional[ref] == true) MaterialTheme.colorScheme.outline else LocalHighlight.current.text,
-                        modifier = Modifier.trPull(textStyle.fontSize.value, s.trGap, s.trRoom).graphicsLayer { alpha = a }.padding(horizontal = 1.dp),
+                        modifier = Modifier.trPull(textStyle.fontSize.value, s.trGap, s.trRoom, up).graphicsLayer { alpha = a }.padding(horizontal = 1.dp),
                     )
                 }
                 val own = if (withTr) Modifier else mark

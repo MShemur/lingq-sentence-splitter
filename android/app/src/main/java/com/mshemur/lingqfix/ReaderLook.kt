@@ -406,7 +406,7 @@ fun ColumnScope.ReadingLook(state: AppState, withApp: Boolean) {
             Text(if (state.trRoom >= 100) "полностью" else if (state.trRoom == 0) "нет" else "${state.trRoom} %", Modifier.width(72.dp).padding(start = 8.dp), style = MaterialTheme.typography.labelLarge)
         }
         Text(
-            "«Нет» — строки стоят на месте, перевод ложится в промежуток над словом (как в книжном режиме); " +
+            "«Нет» — строки стоят на месте, перевод с подсветкой ложится в промежуток над словом (как в книжном режиме); " +
                 "тогда стоит прибавить «Между строками». В книжном режиме строки не раздвигаются всегда.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
