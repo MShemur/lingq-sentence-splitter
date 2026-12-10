@@ -200,7 +200,7 @@ fun MiniPlayer(state: AppState) {
     // nothing loaded (after ✕ or a restart): the last lesson / episode to resume, ▶ plays it from its place
     val last = state.lastPlayed
     AnimatedVisibility(
-        visible = AudioEngine.key == null && last != null,
+        visible = AudioEngine.key == null && last != null && !state.lastHidden,
         enter = slideInVertically { it } + fadeIn(),
         exit = slideOutVertically { it } + fadeOut(),
     ) {
@@ -221,7 +221,7 @@ fun MiniPlayer(state: AppState) {
                 IconButton(onClick = { state.resumeLast(open = false) }) {
                     Icon(Icons.Filled.PlayArrow, contentDescription = "Продолжить", modifier = Modifier.size(30.dp))
                 }
-                IconButton(onClick = { state.forgetLast() }) { Icon(Icons.Filled.Close, contentDescription = "Убрать") }
+                IconButton(onClick = { state.hideLast() }) { Icon(Icons.Filled.Close, contentDescription = "Убрать") }
             }
         }
     }

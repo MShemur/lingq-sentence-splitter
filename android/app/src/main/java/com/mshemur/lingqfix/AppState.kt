@@ -427,6 +427,8 @@ class AppState(val ctx: Context) {
 
     /** The player tab (a podcast episode plays in it too, as a session of its own: see [openSounding]). */
     fun switchTab(s: Screen, lesson: Boolean = false, fromTab: Boolean = false) {
+        // the podcasts tab always shows the collapsed player again (also after its ✕)
+        if (s is Screen.Podcasts) lastHidden = false
         if (stack.size == 1 && stack[0] == s) return
         if (fromTab) history.clear()
         else {
@@ -663,6 +665,7 @@ class AppState(val ctx: Context) {
         scope.launch(Dispatchers.Main) {
             androidx.compose.runtime.snapshotFlow { Triple(AudioEngine.key, AudioEngine.title, AudioEngine.image) }.collect { (k, t, i) ->
                 if (k != null && resumable(k)) {
+                    lastHidden = false
                     val l = LastPlayed(k, t, i)
                     lastPlayed = l
                     ctx.getSharedPreferences("audio", android.content.Context.MODE_PRIVATE).edit()
@@ -688,11 +691,10 @@ class AppState(val ctx: Context) {
     /** A lesson ("de_123") or a podcast episode can be resumed from the mini player; Anki decks and the rest not. */
     private fun resumable(k: String) = isPodKey(k) || Regex("^[a-z]{2,3}_\\d+$").matches(k)
 
-    /** ✕ on the resume bar: forget the last one, the bar goes away. */
-    fun forgetLast() {
-        lastPlayed = null
-        ctx.getSharedPreferences("audio", android.content.Context.MODE_PRIVATE).edit().remove("lastPlayed").apply()
-    }
+    /** ✕ on the resume bar hides it until the podcasts tab is opened again or something plays. */
+    var lastHidden by mutableStateOf(false)
+
+    fun hideLast() { lastHidden = true }
 
     /** Plays the last lesson / episode again from its saved place; [open] = also open the player tab. */
     fun resumeLast(open: Boolean) {
