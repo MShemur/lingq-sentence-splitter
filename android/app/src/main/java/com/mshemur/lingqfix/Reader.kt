@@ -3308,7 +3308,7 @@ internal fun SentenceFlow(
                         .drawBehind {
                             if (s.trVisible(pk)) drawRoundRect(
                                 hlPhrase, topLeft = Offset(0f, -phUp[0]),
-                                size = androidx.compose.ui.geometry.Size(size.width, size.height + phUp[0]),
+                                size = androidx.compose.ui.geometry.Size(this.size.width, this.size.height + phUp[0]),
                                 cornerRadius = CornerRadius(4.dp.toPx()),
                             )
                         },
