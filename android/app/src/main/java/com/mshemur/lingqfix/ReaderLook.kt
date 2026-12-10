@@ -294,7 +294,7 @@ fun ColumnScope.ReadingLook(state: AppState, withApp: Boolean) {
                     Text(
                         "книгу", color = c.text,
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = (19 * 0.6).sp, lineHeight = (19 * 0.68).sp),
-                        modifier = Modifier.trPull(19f, state.trGap),
+                        modifier = Modifier.trPull(19f, state.trGap, state.trRoom),
                     )
                     Text(
                         "Buch", color = pageFg,
@@ -393,6 +393,21 @@ fun ColumnScope.ReadingLook(state: AppState, withApp: Boolean) {
         }
         Text(
             "Меньше — перевод ближе к слову и текст ниже по высоте. Видно на примере выше.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        Text("Строки раздвигаются под перевод", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleSmall)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Slider(
+                value = state.trRoom.toFloat(),
+                onValueChange = { v -> val n = (Math.round(v / 10f) * 10).coerceIn(0, 100); if (n != state.trRoom) state.applyPrefs { trRoom = n } },
+                valueRange = 0f..100f, steps = 9, modifier = Modifier.weight(1f),
+            )
+            Text(if (state.trRoom >= 100) "полностью" else if (state.trRoom == 0) "нет" else "${state.trRoom} %", Modifier.width(72.dp).padding(start = 8.dp), style = MaterialTheme.typography.labelLarge)
+        }
+        Text(
+            "«Нет» — строки стоят на месте, перевод ложится в промежуток над словом (как в книжном режиме); " +
+                "тогда стоит прибавить «Между строками». В книжном режиме строки не раздвигаются всегда.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 

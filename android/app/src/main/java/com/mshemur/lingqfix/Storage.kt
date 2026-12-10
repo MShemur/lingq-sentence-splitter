@@ -179,6 +179,10 @@ class Prefs(ctx: Context) {
     var trGap: Int
         get() = read("trGap", "100").toIntOrNull()?.coerceIn(0, 100) ?: 100
         set(v) = write("trGap", v.toString())
+    /** How far the lines move apart for a translation above a word, % of its height (0 = not at all, 100 = as before). */
+    var trRoom: Int
+        get() = read("trRoom", "100").toIntOrNull()?.coerceIn(0, 100) ?: 100
+        set(v) = write("trRoom", v.toString())
     /** Line spacing of the reader, % of the usual one. */
     var lineSpacing: Int
         get() = read("lineSpacing", "100").toIntOrNull()?.coerceIn(70, 200) ?: 100

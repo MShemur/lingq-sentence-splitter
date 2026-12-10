@@ -321,6 +321,7 @@ class AppState(val ctx: Context) {
     var keepAwake by mutableStateOf(prefs.keepAwake)
     var maxBright by mutableStateOf(prefs.maxBright)
     var trGap by mutableStateOf(prefs.trGap)
+    var trRoom by mutableStateOf(prefs.trRoom)
     var lineSpacing by mutableStateOf(prefs.lineSpacing)
     var paraGap by mutableStateOf(prefs.paraGap)
     var paraIndent by mutableStateOf(prefs.paraIndent)
@@ -350,7 +351,7 @@ class AppState(val ctx: Context) {
         prefs.block()
         apiKey = prefs.apiKey; lang = prefs.lang; ghToken = prefs.ghToken; trLang = prefs.trLang
         backend = prefs.backend; srvToken = prefs.srvToken
-        readerTheme = prefs.readerTheme; highlight = prefs.highlight; keepAwake = prefs.keepAwake; trGap = prefs.trGap
+        readerTheme = prefs.readerTheme; highlight = prefs.highlight; keepAwake = prefs.keepAwake; trGap = prefs.trGap; trRoom = prefs.trRoom
         maxBright = prefs.maxBright
         lineSpacing = prefs.lineSpacing; paraGap = prefs.paraGap; paraIndent = prefs.paraIndent
         pageMargin = prefs.pageMargin; readerFace = prefs.readerFace

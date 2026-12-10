@@ -1462,6 +1462,8 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
     fun trVisible(key: String) = !hideTr || peek.containsKey(key)
     /** Settings: gap between a word and its translation, %. */
     val trGap get() = app.trGap
+    /** Settings: how far the lines move apart for a translation, %. */
+    val trRoom get() = app.trRoom
     /** Settings: highlight colour key and "word on a coloured background" (false = «Без цвета»). */
     val highlightKey get() = app.highlight
     val wordBg get() = app.wordBg
@@ -2317,6 +2319,12 @@ fun ReaderActions(state: AppState, s: ReaderSession) {
     ) {
         val hasPins = s.pins.isNotEmpty() || s.phrasePins.isNotEmpty()
         MenuGroup("Текст")
+        DropdownMenuItem(
+            text = { Text("Книжный режим") },
+            leadingIcon = { Icon(AppIcons.Book, contentDescription = null) },
+            trailingIcon = { androidx.compose.material3.Checkbox(checked = state.book, onCheckedChange = null) },
+            onClick = { menu = false; state.applyPrefs { readerBook = !state.book } },
+        )
         if (s.pdfLink != null) DropdownMenuItem(
             text = { Text(if (s.showPdf) "Показать текстом" else "Показать страницы PDF") },
             leadingIcon = { Icon(AppIcons.Description, contentDescription = null) },
@@ -2458,11 +2466,14 @@ private fun MarkedWordsDialog(s: ReaderSession, close: () -> Unit) {
 }
 
 /** Moves a translation above a word closer to it: [gap] % of the normal gap (100 = unchanged). */
-internal fun Modifier.trPull(fontSp: Float, gap: Int): Modifier = if (gap >= 100) this else this.then(
+internal fun Modifier.trPull(fontSp: Float, gap: Int, room: Int = 100): Modifier = if (gap >= 100 && room >= 100) this else this.then(
     Modifier.layout { m, c ->
         val p = m.measure(c)
-        val px = ((100 - gap) / 100f * fontSp * 0.45f).sp.roundToPx()
-        layout(p.width, (p.height - px).coerceAtLeast(0)) { p.place(0, px) }
+        val px = ((100 - gap.coerceIn(0, 100)) / 100f * fontSp * 0.45f).sp.roundToPx()
+        val h = (p.height - px).coerceAtLeast(0)
+        // [room] < 100: the line keeps only that part of the translation's height, the rest lies over the line above
+        val keep = (h * room.coerceIn(0, 100) / 100f).toInt()
+        layout(p.width, keep) { p.place(0, px - (h - keep)) }
     },
 )
 
@@ -3296,7 +3307,7 @@ internal fun SentenceFlow(
                     Text(
                         ph.second.ifEmpty { "…" }, style = trStyle, maxLines = 3, textAlign = TextAlign.Center,
                         color = LocalHighlight.current.text,
-                        modifier = Modifier.trPull(size, s.trGap).graphicsLayer { alpha = pa }.padding(horizontal = 1.dp),
+                        modifier = Modifier.trPull(size, s.trGap, s.trRoom).graphicsLayer { alpha = pa }.padding(horizontal = 1.dp),
                     )
                     FlowRow(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         group.forEachIndexed { n, c ->
@@ -3407,14 +3418,14 @@ private fun ChunkRow(
                 }
             } else {
             // a word with its translation above: one highlight over both (as on the iPad); hidden translations: the word only
-            val withTr = trShown != null && s.trVisible(ref.key())
+            val withTr = trShown != null && s.trVisible(ref.key()) && s.trRoom >= 100
             Column(if (withTr) mark else Modifier, horizontalAlignment = Alignment.CenterHorizontally) {
                 if (trShown != null) {
                     val a by animateFloatAsState(if (s.trVisible(ref.key())) 1f else 0f, tween(600), label = "wordTr")
                     Text(
                         trShown.ifEmpty { "…" }, style = trStyle, maxLines = 2,
                         color = if (s.provisional[ref] == true) MaterialTheme.colorScheme.outline else LocalHighlight.current.text,
-                        modifier = Modifier.trPull(textStyle.fontSize.value, s.trGap).graphicsLayer { alpha = a }.padding(horizontal = 1.dp),
+                        modifier = Modifier.trPull(textStyle.fontSize.value, s.trGap, s.trRoom).graphicsLayer { alpha = a }.padding(horizontal = 1.dp),
                     )
                 }
                 val own = if (withTr) Modifier else mark

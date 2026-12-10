@@ -155,7 +155,8 @@ fun rememberMic(prefs: Prefs, lang: () -> String, done: (String) -> Unit, fail: 
 }
 
 /**
- * Mic icon: while recording a red stop sign in a pulsing ring that grows with the loudness (as the dot on the iPad),
+ * Mic icon: while recording a red microphone in a pulsing ring that grows with the loudness (as Gboard voice typing;
+ * a stop square read as «stop and lose it»), tap = finish and keep the text;
  * a spinner while the service recognises.
  */
 @Composable
@@ -182,8 +183,8 @@ fun MicIcon(m: MicControl, tint: androidx.compose.ui.graphics.Color = androidx.c
         }
         if (m.d.hearing) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
         else Icon(
-            if (m.d.recording) AppIcons.Stop else AppIcons.Mic,
-            contentDescription = if (m.d.recording) "Закончить диктовку" else "Надиктовать",
+            AppIcons.Mic,
+            contentDescription = if (m.d.recording) "Готово — текст вставится" else "Надиктовать",
             tint = if (m.d.recording) MaterialTheme.colorScheme.error else if (tint == androidx.compose.ui.graphics.Color.Unspecified) androidx.compose.material3.LocalContentColor.current else tint,
         )
     }

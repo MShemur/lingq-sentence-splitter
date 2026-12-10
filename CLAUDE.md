@@ -134,6 +134,7 @@ Helpers in `tools/` (no tokens spent while waiting; the user asked for no crons 
 
 - Reply in short Russian, no code in chat, always name the versions (android v1.N, web v1.N).
 - Big tasks (a feature, a port) go to subagents at effort "medium"; high effort only with the user's permission.
-- Subagents run on Haiku to save money (split a big task into Haiku-sized pieces); Sonnet only when Haiku clearly
-  cannot do it, and say why. Orchestration (explorer / implementer / reviewer) only when the user asks for it.
+- Subagents: in orchestration (explorer / implementer / reviewer) and for app reviews at least Sonnet (user, 2026-12-10);
+  other small helper agents (search, mechanical edits) on Haiku.
+  Orchestration (explorer / implementer / reviewer) only when the user asks for it.
 - The two sessions talk through SendMessage (find the other with ListAgents; its name changes).
