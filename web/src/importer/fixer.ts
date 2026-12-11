@@ -1,6 +1,8 @@
 // Merges sentences that LingQ split at abbreviations. Port of Android Fixer.kt (itself a port of lingq_fix_splits.py):
 // keep all three in sync (ABBREVIATIONS, SENTENCE_STARTERS, AMBIGUOUS, shouldMerge).
 
+import { concatFmt, sentenceFmt, type FmtRange } from '../reader/fmt'
+
 /** Words that end with a dot but do not end a sentence (case-sensitive, without the dot). */
 export const ABBREVIATIONS = new Set([
   'Abb', 'Abbn', 'Taf', 'Kat', 'Kap', 'Bd', 'Bde', 'Nr', 'Inv', 'Inv.-Nr', 'Sign', 'Slg', 'Rar',
@@ -90,8 +92,21 @@ const arr = (x: unknown): unknown[] => (Array.isArray(x) ? x : [])
 
 function mergeSentences(a: Obj, b: Obj): Obj {
   const m: Obj = structuredClone(a)
-  m.text = joinText(str(a, 'text'), str(b, 'text'))
-  m.cleanText = joinText(str(a, 'cleanText', str(a, 'text')), str(b, 'cleanText', str(b, 'text')))
+  if (Array.isArray(a.fmt) || Array.isArray(b.fmt)) {
+    // bold / italic ranges: a legacy side (stars in the text) is converted first, b's ranges shift behind a's
+    const sa = sentenceFmt(str(a, 'text'), a.fmt), sb = sentenceFmt(str(b, 'text'), b.fmt)
+    const joined = joinText(sa.plain, sb.plain)
+    const aLen = sa.plain.trimEnd().length
+    const bLead = sb.plain.length - sb.plain.trimStart().length
+    const bf = sb.fmt.map((r) => [Math.max(0, r[0] - bLead), Math.max(0, r[1] - bLead), r[2]] as FmtRange).filter((r) => r[1] > r[0])
+    const bLen = sb.plain.trimStart().length
+    m.text = joined
+    m.cleanText = joined
+    m.fmt = concatFmt(aLen, sa.fmt, joined.length - aLen - bLen, bf)
+  } else {
+    m.text = joinText(str(a, 'text'), str(b, 'text'))
+    m.cleanText = joinText(str(a, 'cleanText', str(a, 'text')), str(b, 'cleanText', str(b, 'text')))
+  }
   m.phrases = [...arr(a.phrases), ...arr(b.phrases)]
   m.notes = [...arr(a.notes), ...arr(b.notes)]
   const tr = new Map<string, Obj>()
@@ -125,7 +140,8 @@ export function fix(paragraphs: Obj[], extra?: (globalIndex: number) => boolean)
       for (const k of ['text', 'cleanText']) {
         if (s[k] == null) continue
         const v = String(s[k])
-        const c = cleanSentence(v)
+        // a sentence with fmt has literal text: no markdown unescaping (it would also shift the ranges)
+        const c = Array.isArray(s.fmt) ? v.replace(/․/g, '.') : cleanSentence(v)
         if (c !== v) { if (k === 'text') changes.push({ kind: 'cleanup', a: c }); s[k] = c }
       }
     }

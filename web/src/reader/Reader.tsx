@@ -15,6 +15,7 @@ import { Chip, Dialog, ErrorBox, IconButton, LinearProgress, Loading, Menu, Menu
 import { LessonBookmarksDialog } from '../screens/Bookmarks'
 import { ReaderHelp } from './Help'
 import { emphSpans, ref as wordRef, refSent, type ReaderSession, type Sent, type Token, type WordRef, refToken } from './session'
+import { remapFmt, toggleFmt, type FmtRange } from './fmt'
 import { isBigPic, type ShownPic } from '../bookpics'
 import { playLesson } from '../player'
 import { isServer, levelName } from '../lingq'
@@ -1188,19 +1189,44 @@ function styleMarkup(text: string, from: number, to: number, bit: number): { tex
   }
 }
 
+/** The sentence text drawn with its bold / italic ranges (the textarea itself cannot show them). */
+function FmtPreview({ text, fmt }: { text: string; fmt: FmtRange[] }) {
+  const cuts = [...new Set([0, text.length, ...fmt.flatMap((r) => [r[0], r[1]])])].filter((x) => x >= 0 && x <= text.length).sort((a, b) => a - b)
+  const parts = []
+  for (let q = 0; q + 1 < cuts.length; q++) {
+    const a = cuts[q], e = cuts[q + 1]
+    const b = fmt.some((r) => r[2] === 'b' && r[0] <= a && r[1] >= e), i = fmt.some((r) => r[2] === 'i' && r[0] <= a && r[1] >= e)
+    parts.push(<span key={a} style={{ fontWeight: b ? 700 : undefined, fontStyle: i ? 'italic' : undefined }}>{text.slice(a, e)}</span>)
+  }
+  return <div class="hint" style={{ whiteSpace: 'pre-wrap' }}>{parts}</div>
+}
+
 /** Window to correct a sentence and its translation; saving writes them into the lesson on LingQ. */
 function SentenceEditDialog({ s, id }: { s: ReaderSession; id: number }) {
   const sent = s.sentences.value.find((x) => x.id === id)
-  const [text, setText] = useState(sent?.text ?? '')
+  // own server: plain text + bold / italic ranges (no stars); LingQ: stars stay in the text
+  const srv = isServer()
+  const [base] = useState(() => s.editBase(id))
+  const [text, setText] = useState(base.text)
+  const [fmt, setFmt] = useState<FmtRange[]>(base.fmt ?? [])
   const [tr, setTr] = useState(() => s.shownTranslation(id))
   const taRef = useRef<HTMLTextAreaElement>(null)
   if (!sent) return null
   const saving = s.editSaving.value
   const close = () => { if (!saving) s.editing.value = null }
+  const onText = (v: string) => { if (srv) setFmt(remapFmt(text, v, fmt)); setText(v) }
   /** Ж / К: the selection (or the word under the caret) gets the style; the selection stays on the same words. */
   const style = (bit: number) => {
     const ta = taRef.current
     if (!ta) return
+    if (srv) {
+      let a = ta.selectionStart, b = ta.selectionEnd
+      if (a === b) { while (a > 0 && isWordCh(text[a - 1])) a--; while (b < text.length && isWordCh(text[b])) b++ }
+      if (b <= a) return
+      setFmt(toggleFmt(fmt, a, b, bit === 1 ? 'b' : 'i'))
+      requestAnimationFrame(() => { if (document.activeElement !== ta) ta.focus(); ta.setSelectionRange(a, b) })
+      return
+    }
     const r = styleMarkup(text, ta.selectionStart, ta.selectionEnd, bit)
     if (!r) return
     setText(r.text)
@@ -1214,7 +1240,7 @@ function SentenceEditDialog({ s, id }: { s: ReaderSession; id: number }) {
   return (
     <Dialog title="Исправить предложение" onClose={close} actions={<>
       <button class="btn text" disabled={saving} onClick={close}>Отмена</button>
-      <button class="btn text" disabled={saving || !text.trim()} onClick={() => void s.saveEdit(id, text, tr)}>
+      <button class="btn text" disabled={saving || !text.trim()} onClick={() => void s.saveEdit(id, text, tr, srv ? fmt : undefined)}>
         {saving ? <Spinner size={18} /> : 'Сохранить'}
       </button>
     </>}>
@@ -1227,7 +1253,8 @@ function SentenceEditDialog({ s, id }: { s: ReaderSession; id: number }) {
             <button type="button" class="sty-btn i" aria-label="Курсивом" title="Курсивом" disabled={saving}
               onPointerDown={keep} onMouseDown={keep} onClick={() => style(2)}>К</button>
           </div>
-          <textarea ref={taRef} rows={3} value={text} disabled={saving} onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} />
+          <textarea ref={taRef} rows={3} value={text} disabled={saving} onInput={(e) => onText((e.target as HTMLTextAreaElement).value)} />
+          {srv && fmt.length > 0 && <FmtPreview text={text} fmt={fmt} />}
         </label>
         <label class="field">
           <span>Перевод</span>

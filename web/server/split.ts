@@ -1,5 +1,6 @@
 // Plain text -> LingQ-style editor paragraphs/sentences (server import). Uses the app's merge rules from fixer.ts.
 import { joinText, shouldMerge } from '../src/importer/fixer'
+import { fromStars, type FmtRange } from '../src/reader/fmt'
 import { countWords } from './shape'
 
 export interface Sent {
@@ -8,6 +9,8 @@ export interface Sent {
   cleanText: string
   translations: { language: string; text: string }[]
   timestamp: [number, number] | null
+  /** Bold / italic ranges of text (see src/reader/fmt.ts); absent on headings. */
+  fmt?: FmtRange[]
 }
 
 export interface Para {
@@ -56,7 +59,12 @@ export function textToParagraphs(text: string): Para[] {
     const sentences: Sent[] = []
     for (const t of splitSentences(line)) {
       index++
-      sentences.push({ index, text: t, cleanText: t, translations: [], timestamp: null })
+      if (style) sentences.push({ index, text: t, cleanText: t, translations: [], timestamp: null })
+      else {
+        // star markup -> plain text + fmt ranges (no asterisks stored)
+        const { plain, fmt } = fromStars(t)
+        sentences.push({ index, text: plain, cleanText: plain, fmt, translations: [], timestamp: null })
+      }
     }
     if (sentences.length === 0) continue
     paras.push(style ? { style, sentences } : { sentences })

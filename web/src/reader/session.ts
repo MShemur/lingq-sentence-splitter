@@ -23,6 +23,7 @@ import { asides as pdfAsides, link as pdfLinkOf, map as pdfMap, type PdfLink } f
 import { addAudioBookmark, audioBookmarks, removeBookmark, type Bookmark as Bm } from '../bookmarks'
 import { matchWords, remapPinned, wordSlots, type WordSlot } from './remap'
 import { loadTranscript, type PodEpisode, type PodSent } from '../podplay'
+import { emphSpans, fromStars, normFmt, remapFmt, sentenceFmt, toggleFmt, toStars, type FmtRange } from './fmt'
 
 // --- model ---
 
@@ -49,25 +50,25 @@ export function tokenize(t: string): Token[] {
   return out
 }
 
-/** Markdown emphasis kept in the lesson text: ***both***, **bold** / __bold__, *italic* / _italic_. */
-const EMPH = /(\*\*\*|\*\*|__|\*|_)([^\s*_](?:[^]*?[^\s*_])?)\1/gu
-const NEAR = /[\p{L}\p{N}*_]/u
+export { emphSpans }
 
-/** Emphasis spans of [text]: markers at [at, cs) and [ce, end); not glued to a letter on the outside ("3 * 4", snake_case stay). */
-export function emphSpans(text: string): { at: number; cs: number; ce: number; end: number; mk: string }[] {
-  if (!/[*_]/.test(text)) return []
-  const out: { at: number; cs: number; ce: number; end: number; mk: string }[] = []
-  for (const m of text.matchAll(EMPH)) {
-    const at = m.index!, mk = m[1], end = at + m[0].length
-    if (NEAR.test(text[at - 1] ?? ' ') || NEAR.test(text[end] ?? ' ')) continue
-    out.push({ at, cs: at + mk.length, ce: end - mk.length, end, mk })
-  }
-  return out
-}
-
-/** Tokens of a lesson sentence: the emphasis markers hidden, the words inside flagged bold / italic. */
-function styledTokens(text: string): Token[] {
+/** Tokens of a lesson sentence: the emphasis markers hidden, the words inside flagged bold / italic.
+ *  [fmt] present: the text is literal, styles come from the ranges (token indexes stay those of tokenize(text)). */
+function styledTokens(text: string, fmt?: FmtRange[] | null): Token[] {
   const raw = tokenize(text)
+  if (fmt) {
+    if (!fmt.length) return raw
+    const style = new Uint8Array(text.length + 1)
+    for (const [a, e, k] of fmt) for (let q = Math.max(0, a); q < Math.min(text.length, e); q++) style[q] |= k === 'b' ? 1 : 2
+    let pos = 0
+    return raw.map((t) => {
+      const a = pos
+      pos += t.text.length
+      let st = style[a]
+      if (!t.isWord) { st = 0; for (let k = a; k < pos; k++) if (text[k].trim()) { st = style[k]; break } }
+      return st ? { ...t, b: !!(st & 1), i: !!(st & 2) } : t
+    })
+  }
   const spans = emphSpans(text)
   if (!spans.length) return raw
   const hide = new Uint8Array(text.length), style = new Uint8Array(text.length) // 1 bold, 2 italic
@@ -111,6 +112,12 @@ function chunks(tokens: Token[]): Token[][] {
   return out
 }
 
+/** Text of an editor sentence object; on our server with fmt the ranges are drawn as stars (for the AI / plain-text export only). */
+function starText(o: any, srv: boolean): string {
+  const t = String(o?.text ?? '').trim()
+  return srv && Array.isArray(o?.fmt) ? toStars(t, o.fmt) : t
+}
+
 /** One sentence of the lesson; [id] is unique in the lesson, [lingqIndex] is LingQ's 1-based index. */
 export class Sent {
   readonly tokens: Token[]
@@ -123,8 +130,10 @@ export class Sent {
     readonly id: number, readonly text: string, readonly translations: Record<string, string>, readonly lingqIndex: number,
     /** Where it sounds in the lesson audio, ms (-1 = unknown). */
     readonly start = -1, readonly end = -1,
+    /** Bold / italic ranges of [text] (own server); null = legacy sentence, stars in the text are markup. */
+    readonly fmt: FmtRange[] | null = null,
   ) {
-    this.tokens = styledTokens(text)
+    this.tokens = styledTokens(text, fmt)
     this.plain = this.tokens.map((t) => t.text).join('')
     this.chunks = chunks(this.tokens)
   }
@@ -151,7 +160,8 @@ export function parseSentences(a: any[]): Sent[][] {
       }
       const ts = Array.isArray(s.timestamp) ? s.timestamp : null
       const sec = (v: unknown) => (typeof v === 'number' && v >= 0 ? Math.round(v * 1000) : -1)
-      const sent = new Sent(id, text, tr, typeof s.index === 'number' ? s.index : id + 1, sec(ts?.[0]), sec(ts?.[1]))
+      const sent = new Sent(id, text, tr, typeof s.index === 'number' ? s.index : id + 1, sec(ts?.[0]), sec(ts?.[1]),
+        Array.isArray(s.fmt) ? normFmt(s.fmt, text.length) : null)
       sent.heading = heading
       id++
       para.push(sent)
@@ -689,6 +699,7 @@ export class ReaderSession {
     try {
       const eo = await api.editorObj(this.lang, this.lesson.id)
       const paras: any[] = eo?.paragraphs ?? []
+      const srv = api.isServer()
       const courseId = Number(eo?.collection) || 0
       const old = new Map<string, any>()
       let tmpl: any = null, pTmpl: any = null, count = 0
@@ -696,7 +707,7 @@ export class ReaderSession {
       for (const p of paras) {
         const texts: string[] = []
         for (const o of p?.sentences ?? []) {
-          const t = String(o?.text ?? '').trim()
+          const t = starText(o, srv)
           if (!t) continue
           if (!tmpl) { tmpl = o; pTmpl = p }
           if (!old.has(t)) old.set(t, o)
@@ -727,6 +738,8 @@ export class ReaderSession {
             ...structuredClone(tmpl), text: t, cleanText: t, translations: [], phrases: [], notes: [],
             ...('timestamp' in tmpl ? { timestamp: [null, null] } : {}),
           }
+          if (!old.has(t)) delete o.fmt // a new sentence does not inherit the template's ranges
+          if (srv) { delete o.fmt; o.text = t; o.cleanText = t } // stars only while merging; converted back below
           o.index = ++idx
           return o
         })
@@ -736,6 +749,10 @@ export class ReaderSession {
       await saveBackup(this.lang, this.lesson.id, this.title.value || this.lesson.title, paras)
       markdownHeadings(out)
       fix(out)
+      if (srv) for (const p of out) for (const o of p.sentences ?? []) {
+        const { plain, fmt } = fromStars(String(o.text ?? '').trim())
+        o.text = plain; o.cleanText = plain; o.fmt = fmt
+      }
       try {
         await api.saveParagraphs(this.lang, this.lesson.id, out)
       } catch (e) {
@@ -743,7 +760,7 @@ export class ReaderSession {
         logError('reader', `Урок ${this.lesson.id}: обработанный текст не сохранился, делаю новый урок`, e)
         if (!courseId) throw e
         const title = this.title.value || this.lesson.title
-        const text = out.map((p) => p.sentences.map((x: any) => x.text).join(' ')).join('\n\n')
+        const text = out.map((p) => p.sentences.map((x: any) => starText(x, srv)).join(' ')).join('\n\n')
         const copy = await api.importLesson(this.lang, courseId, `${title} (исправлено)`, text)
         log('reader', `Урок ${this.lesson.id}: обработанный текст — новый урок ${copy}`)
         sayLong(`Урок не удалось перезаписать — сделан новый урок «${title} (исправлено)» в том же курсе`)
@@ -1085,17 +1102,19 @@ export class ReaderSession {
    * Writes the new text (and translation) of sentence [id] into the lesson on LingQ: the lesson is read again,
    * a backup is kept, only this sentence is changed, the structure is saved as is.
    */
-  async saveEdit(id: number, text: string, translation: string) {
+  async saveEdit(id: number, text: string, translation: string, fmt?: FmtRange[]) {
     const s = this.sentById.get(id)
     if (!s || this.pod) return
     const newText = text.trim().replace(/\s+/g, ' ')
     const newTr = translation.trim()
     if (!newText) { this.editError.value = 'Предложение не может быть пустым'; return }
-    if (newText === s.text && newTr === this.shownTranslation(id)) { this.editing.value = null; return }
+    // our server: plain text + ranges (the dialog edits the plain text, [fmt] belongs to [text]; ranges follow the edit)
+    const newFmt = api.isServer() ? remapFmt(text, newText, fmt ?? []) : undefined
+    if (newText === s.text && newTr === this.shownTranslation(id) && (!newFmt || (s.fmt && JSON.stringify(s.fmt) === JSON.stringify(newFmt)))) { this.editing.value = null; return }
     this.editSaving.value = true; this.editError.value = null
     log('reader', `Правка предложения ${id}`)
     try {
-      await this.writeSentence(s, newText, newTr)
+      await this.writeSentence(s, newText, newTr, newFmt)
       this.editing.value = null
       say('Предложение сохранено')
     } catch (e) {
@@ -1106,13 +1125,14 @@ export class ReaderSession {
   }
 
   /** Reads the lesson again, keeps a backup, changes only sentence [s] (text, translation), saves the structure as is. */
-  private async writeSentence(s: Sent, newText: string, newTr: string) {
+  private async writeSentence(s: Sent, newText: string, newTr: string, newFmt?: FmtRange[]) {
     const paras = await api.editor(this.lang, this.lesson.id)
     const js = findSentence(paras, s)
     if (!js) throw new Error('Предложение не найдено в уроке — обновите урок')
     await saveBackup(this.lang, this.lesson.id, this.title.value, paras)
+    if (newFmt) { js.text = newText; js.cleanText = newText; js.fmt = normFmt(newFmt, newText.length) } // own server: plain text + ranges
     // LingQ's own cleanText drops the bold markers (** __) and keeps the italic ones
-    if (newText !== s.text) { js.text = newText; js.cleanText = newText.replace(/\*\*|__/g, '') }
+    else if (newText !== s.text) { js.text = newText; js.cleanText = newText.replace(/\*\*|__/g, '') }
     if (newTr && newTr !== s.translations[this.target]) {
       if (!Array.isArray(js.translations)) js.translations = []
       const own = js.translations.find((t: any) => t?.language === this.target)
@@ -1120,7 +1140,16 @@ export class ReaderSession {
       else js.translations.push({ language: this.target, text: newTr })
     }
     await api.saveParagraphs(this.lang, this.lesson.id, paras)
-    this.replaceSentence(s, newText, newTr)
+    this.replaceSentence(s, newText, newTr, js.fmt ? (js.fmt as FmtRange[]) : undefined)
+  }
+
+  /** Text and ranges the sentence editor starts from: on our server stars of a legacy sentence are converted, nothing is shown as stars. */
+  editBase(id: number): { text: string; fmt: FmtRange[] | null } {
+    const s = this.sentById.get(id)
+    if (!s) return { text: '', fmt: null }
+    if (!api.isServer()) return { text: s.text, fmt: null }
+    const b = sentenceFmt(s.text, s.fmt)
+    return { text: b.plain, fmt: b.fmt }
   }
 
   /** Whether every word of tokens [from, to] of sentence [id] is bold. */
@@ -1146,6 +1175,29 @@ export class ReaderSession {
     }
     if (a < 0 || e < 0) return
     const on = !this.isBold(id, from, to)
+    if (api.isServer()) {
+      // own server: ranges, no stars. A legacy sentence is converted first; offsets move by the markers cut out before them.
+      const base = sentenceFmt(s.text, s.fmt)
+      const cut = (off: number) => {
+        let n = 0
+        for (const x of s.fmt ? [] : emphSpans(s.text)) {
+          n += Math.max(0, Math.min(off, x.cs) - x.at) + Math.max(0, Math.min(off, x.end) - x.ce)
+        }
+        return off - n
+      }
+      const fmt = toggleFmt(base.fmt, cut(a), cut(e), 'b')
+      this.boldBusy = true
+      log('reader', `${on ? 'Жирный' : 'Без жирного'}: предложение ${id}`)
+      try {
+        await this.writeSentence(s, base.plain, this.shownTranslation(id), fmt)
+        say(on ? 'Выделено жирным' : 'Жирный снят')
+      } catch (err) {
+        logError('reader', 'Жирный', err)
+        say('Не сохранилось: ' + errorText(err))
+      }
+      this.boldBusy = false
+      return
+    }
     const del = new Set<number>()
     let A = a, E = e
     for (const x of emphSpans(s.text)) {
@@ -1173,10 +1225,10 @@ export class ReaderSession {
   }
 
   /** The edited sentence replaces the old one on screen; its word pins are dropped (the words moved). */
-  private replaceSentence(old: Sent, text: string, tr: string) {
+  private replaceSentence(old: Sent, text: string, tr: string, fmt?: FmtRange[]) {
     const trs = { ...old.translations }
     if (tr) trs[this.target] = tr
-    const n = new Sent(old.id, text, trs, old.lingqIndex, old.start, old.end)
+    const n = new Sent(old.id, text, trs, old.lingqIndex, old.start, old.end, fmt ?? null)
     n.heading = old.heading
     this.sentById.set(n.id, n)
     this.paragraphs.value = this.paragraphs.value?.map((p) => p.map((x) => (x.id === n.id ? n : x))) ?? null

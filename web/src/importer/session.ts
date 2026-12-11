@@ -146,6 +146,8 @@ function picsOf(text: string, pics: bookPics.BookPic[], taken: Set<bookPics.Book
   return out
 }
 
+import { fromStars } from '../reader/fmt'
+
 /** Adds the paragraphs of [rest] after the lesson's own (sentence objects shaped like LingQ's). */
 async function extendLesson(l: string, id: number, rest: string) {
   const o = await api.editorObj(l, id)
@@ -160,10 +162,15 @@ async function extendLesson(l: string, id: number, rest: string) {
     paras.push({
       ...lastP,
       ...('index' in lastP ? { index: paras.length + 1 } : {}),
-      sentences: ss.map((t) => ({
-        ...tmpl, text: t, cleanText: t, translations: [], phrases: [], notes: [], index: ++idx,
-        ...('timestamp' in tmpl ? { timestamp: [null, null] } : {}),
-      })),
+      sentences: ss.map((t) => {
+        const o: any = {
+          ...tmpl, text: t, cleanText: t, translations: [], phrases: [], notes: [], index: ++idx,
+          ...('timestamp' in tmpl ? { timestamp: [null, null] } : {}),
+        }
+        delete o.fmt // never inherit the template's ranges
+        if (api.isServer()) { const f = fromStars(t); o.text = f.plain; o.cleanText = f.plain; o.fmt = f.fmt } // own server: no stars stored
+        return o
+      }),
     })
   }
   await api.saveParagraphs(l, id, paras)
