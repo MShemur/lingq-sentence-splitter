@@ -248,16 +248,45 @@ fun FeedbackScreen(state: AppState) {
         if (mic.d.recording) Text("Идёт запись… нажмите ещё раз, чтобы закончить", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         else if (mic.d.hearing) Text("Распознаю…", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         micErr?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-        // pictures: thumbnails with ✕, up to 4
-        OutlinedButton(
-            onClick = { picker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-            enabled = !busy && pics.size < 4,
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(AppIcons.Image, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.size(8.dp))
-                Text("Прикрепить картинку")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = withLog, onCheckedChange = { withLog = it }, enabled = !busy)
+            Text("Приложить журнал действий (для ошибок)")
+        }
+        // pictures (thumbnails with ✕, up to 4) and «Отправить» in one row right under the text: the keyboard does
+        // not hide the button (note 20261211-050543)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(
+                onClick = { picker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                enabled = !busy && pics.size < 4,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(AppIcons.Image, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.size(8.dp))
+                    Text("Прикрепить картинку")
+                }
             }
+            Spacer(Modifier.weight(1f))
+            Button(
+                onClick = {
+                    busy = true; error = null
+                    scope.launch {
+                        try {
+                            val failed = withContext(Dispatchers.IO) {
+                                Feedback.send(state.ghToken, text, if (withLog) AppLog.text() else null, ctx.contentResolver, pics)
+                            }
+                            text = ""; withLog = false; pics = emptyList()
+                            if (failed.isEmpty()) state.say("Отправлено")
+                            else state.say("Отправлено, но не загрузились картинки: ${failed.joinToString(", ")}")
+                            reload()
+                        } catch (e: Throwable) {
+                            AppLog.error("feedback", "Отзыв не отправлен", e)
+                            error = e.message ?: e.toString()
+                        }
+                        busy = false
+                    }
+                },
+                enabled = !busy && text.isNotBlank(),
+            ) { if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Отправить") }
         }
         if (pics.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             pics.forEachIndexed { i, uri ->
@@ -273,33 +302,7 @@ fun FeedbackScreen(state: AppState) {
                 }
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(checked = withLog, onCheckedChange = { withLog = it }, enabled = !busy)
-            Text("Приложить журнал действий (для ошибок)")
-        }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-        Button(
-            onClick = {
-                busy = true; error = null
-                scope.launch {
-                    try {
-                        val failed = withContext(Dispatchers.IO) {
-                            Feedback.send(state.ghToken, text, if (withLog) AppLog.text() else null, ctx.contentResolver, pics)
-                        }
-                        text = ""; withLog = false; pics = emptyList()
-                        if (failed.isEmpty()) state.say("Отправлено")
-                        else state.say("Отправлено, но не загрузились картинки: ${failed.joinToString(", ")}")
-                        reload()
-                    } catch (e: Throwable) {
-                        AppLog.error("feedback", "Отзыв не отправлен", e)
-                        error = e.message ?: e.toString()
-                    }
-                    busy = false
-                }
-            },
-            enabled = !busy && text.isNotBlank(),
-            modifier = Modifier.fillMaxWidth(),
-        ) { if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Отправить") }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Отправленные", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
             TextButton(onClick = { items = null; reload() }) { Text("Обновить") }

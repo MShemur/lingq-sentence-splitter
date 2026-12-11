@@ -124,7 +124,7 @@ private fun CourseEditDialog(state: AppState, s: Screen.Lessons, onClose: () -> 
             if (cover == null) error = "Картинку не удалось открыть"
         }
     }
-    AlertDialog(
+    FormDialog(
         onDismissRequest = { if (!busy) onClose() },
         title = { Text("Изменить курс") },
         text = {

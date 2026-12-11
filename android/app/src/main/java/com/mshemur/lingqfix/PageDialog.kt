@@ -10,6 +10,15 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
@@ -80,6 +89,65 @@ fun PageDialog(onDismiss: () -> Unit, dismissOnClickOutside: Boolean = true, con
                         }
                         .padding(top = with(d) { pads.first.toDp() }, bottom = with(d) { pads.second.toDp() }),
                 ) { CompositionLocalProvider(LocalPageClose provides close) { content() } }
+            }
+        }
+    }
+}
+
+/**
+ * An AlertDialog with text fields whose buttons stay above the keyboard (note 20261211-050543: on the tablet the
+ * keyboard hid «Сохранить»). The dialog window is resized above the keyboard (adjustResize; or, where the window
+ * gets the insets itself, padded by them); the text part scrolls and gives way, the title and the buttons stay.
+ * Same slots as Material's AlertDialog.
+ */
+@Composable
+fun FormDialog(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    dismissButton: (@Composable () -> Unit)? = null,
+    icon: (@Composable () -> Unit)? = null,
+    title: (@Composable () -> Unit)? = null,
+    text: (@Composable () -> Unit)? = null,
+) {
+    Dialog(onDismissRequest = onDismissRequest, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val view = LocalView.current
+        androidx.compose.runtime.SideEffect {
+            val w = (view as? androidx.compose.ui.window.DialogWindowProvider ?: view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+            w?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
+        Box(
+            Modifier.imePadding().padding(horizontal = 24.dp, vertical = 16.dp),
+            contentAlignment = androidx.compose.ui.Alignment.Center,
+        ) {
+            Surface(
+                Modifier.widthIn(min = 280.dp, max = 560.dp),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 6.dp,
+            ) {
+                Column(Modifier.padding(24.dp)) {
+                    if (icon != null) Box(Modifier.fillMaxWidth().padding(bottom = 16.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                        CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.secondary) { icon() }
+                    }
+                    if (title != null) Box(
+                        Modifier.fillMaxWidth().padding(bottom = 16.dp),
+                        contentAlignment = if (icon != null) androidx.compose.ui.Alignment.Center else androidx.compose.ui.Alignment.CenterStart,
+                    ) {
+                        androidx.compose.material3.ProvideTextStyle(MaterialTheme.typography.headlineSmall) { title() }
+                    }
+                    if (text != null) Box(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                        CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
+                            androidx.compose.material3.ProvideTextStyle(MaterialTheme.typography.bodyMedium) { text() }
+                        }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, androidx.compose.ui.Alignment.End),
+                    ) {
+                        dismissButton?.invoke()
+                        confirmButton()
+                    }
+                }
             }
         }
     }

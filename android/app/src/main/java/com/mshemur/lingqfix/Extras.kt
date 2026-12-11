@@ -257,7 +257,8 @@ fun MiniPlayer(state: AppState) {
                 }
                 IconButton(onClick = { AudioEngine.seekBy(SEEK_FWD) }) { Icon(AppIcons.Forward, contentDescription = "Вперёд на 30 секунд") }
                 // stops the sound and hides the bar until something is played again
-                IconButton(onClick = { AudioEngine.stop() }) { Icon(Icons.Filled.Close, contentDescription = "Остановить") }
+                // ✕ closes the player for good: no «Продолжить» bar in its place (it comes back on the podcasts tab)
+                IconButton(onClick = { AudioEngine.stop(); state.hideLast() }) { Icon(Icons.Filled.Close, contentDescription = "Остановить") }
             }
         }
     }

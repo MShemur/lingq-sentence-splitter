@@ -248,7 +248,8 @@ object Stt {
             onPart?.invoke(w, 1, 1)
         } else {
             // too big for one request (or a format the service does not take): 16 kHz mono WAV pieces of ~8 min
-            val dir = File(ctx.cacheDir, "stt").apply { deleteRecursively(); mkdirs() }
+            // a folder of its own per run: two recognitions at once (Run AI and «В уроки») must not share audio.pcm
+            val dir = File(File(ctx.cacheDir, "stt"), "run" + System.nanoTime()).apply { deleteRecursively(); mkdirs() }
             try {
                 val pcm = File(dir, "audio.pcm")
                 val total = withContext(Dispatchers.Default) {

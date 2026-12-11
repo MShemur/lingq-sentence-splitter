@@ -168,7 +168,7 @@ fun AnkiScreen(state: AppState) {
         )
     }
     renameId?.let { id ->
-        AlertDialog(
+        FormDialog(
             onDismissRequest = { renameId = null },
             title = { Text("Переименовать колоду") },
             text = {
@@ -433,7 +433,7 @@ fun AnkiDeckScreen(state: AppState, id: Long) {
         )
     }
     if (editIndex >= 0) {
-        AlertDialog(
+        FormDialog(
             onDismissRequest = { editIndex = -1 },
             title = { Text("Карточка") },
             text = {

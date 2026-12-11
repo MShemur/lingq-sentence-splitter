@@ -311,7 +311,7 @@ private fun PdfBookTile(state: AppState, b: LocalPdfBook) {
             Text("PDF", Modifier.padding(horizontal = 6.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall, color = Color.White)
         }
     }
-    if (dialog) androidx.compose.material3.AlertDialog(
+    if (dialog) FormDialog(
         onDismissRequest = { dialog = false },
         title = { Text(if (askDelete) "Удалить PDF-книгу?" else "PDF-книга") },
         text = {

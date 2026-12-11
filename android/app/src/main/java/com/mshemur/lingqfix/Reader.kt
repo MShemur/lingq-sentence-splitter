@@ -2234,7 +2234,7 @@ fun SentenceEditDialog(s: ReaderSession) {
     val at = s.sentences.indexOfFirst { it.id == id }
     val prev = s.sentences.getOrNull(at - 1)?.id
     val next = s.sentences.getOrNull(at + 1)?.id
-    androidx.compose.material3.AlertDialog(
+    FormDialog(
         onDismissRequest = { if (!s.editSaving) s.editing = null },
         icon = { Icon(Icons.Filled.Edit, contentDescription = null) },
         // arrows at the sides: save this sentence (if changed) and go on to the previous / next one
