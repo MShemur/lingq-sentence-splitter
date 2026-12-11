@@ -127,8 +127,8 @@ Every note (also iPad ones) is done on Android too when feasible.
 
 Helpers in `tools/` (no tokens spent while waiting; the user asked for no crons and no token-spending polling):
 - `tools/watch_notes.sh [seconds] [all]`: run in the background; prints `NEW: <files>` and exits when a note has
-  status "new". Default: every 15 min, weekdays 03-08 and 18-20, weekends all day. Since 2026-11-26 the user wants
-  `sh tools/watch_notes.sh 1800 all` (every 30 min, all day) and the found notes done right away. Handle the notes,
+  status "new". Default: every 15 min, weekdays 03-08 and 18-20, weekends all day. Since 2026-12-11 the user wants
+  `sh tools/watch_notes.sh 900 all` (every 15 min, all day) and the found notes done right away. Handle the notes,
   then start it again. If the session restarts, offer to start it.
 - `tools/notes.py`: sets status / doneIn / reply via the worktree (usage in the file header).
 - `tools/ci_wait.py <sha>`: after a push, waits for the Android CI run (up to 40 min) and prints
