@@ -7,7 +7,7 @@ import java.io.ByteArrayInputStream
 import java.util.zip.ZipInputStream
 
 /** A piece of text that becomes one LingQ lesson (or several, if it is long). */
-class SourceText(val title: String, val text: String)
+class SourceText(val title: String, val text: String, val pics: List<BookPic> = emptyList())
 
 class Book(val title: String, val chapters: List<SourceText>, val cover: Pair<ByteArray, String>? = null)
 
@@ -59,7 +59,7 @@ object Sources {
     }
 }
 
-/** Minimal EPUB reader: OPF spine order, XHTML -> plain text with paragraphs. Images are skipped. */
+/** Minimal EPUB reader: OPF spine order, XHTML -> plain text with paragraphs. Pictures are taken out of the text (see BookPics.kt). */
 object Epub {
     fun read(bytes: ByteArray): Book {
         val files = HashMap<String, ByteArray>()
@@ -89,18 +89,27 @@ object Epub {
         }
         val spine = Regex("<itemref\\b[^>]*>").findAll(opf).mapNotNull { attr(it.value, "idref") }.toList()
 
+        val coverPath = coverRef(opf, base)?.first
         val chapters = spine.mapNotNull { manifest[it] }.mapNotNull { href ->
             val path = resolve(base, Uri.decode(href.substringBefore('#')))
             val html = files[path]?.let { String(it, Charsets.UTF_8) } ?: return@mapNotNull null
-            val text = htmlToMarkedText(html)
-            if (text.isBlank()) null else SourceText(chapterTitle(html), text)
+            val withPics = chapterPics(html, files, path, coverPath)
+            val text = htmlToMarkedText(withPics.first)
+            if (withPics.second.isEmpty()) return@mapNotNull if (text.isBlank()) null else SourceText(chapterTitle(html), text)
+            val placed = anchorPics(text, withPics.second)
+            if (placed.first.isBlank()) null else SourceText(chapterTitle(html), placed.first, placed.second)
         }
         if (chapters.isEmpty()) throw ApiException("в EPUB не найден текст")
         return Book(bookTitle, chapters, cover(opf, files, base))
     }
 
-    /** EPUB 3 "cover-image", EPUB 2 <meta name="cover">, or an image called "cover". */
     private fun cover(opf: String, files: Map<String, ByteArray>, base: String): Pair<ByteArray, String>? {
+        val (path, type) = coverRef(opf, base) ?: return null
+        return files[path]?.let { it to type }
+    }
+
+    /** EPUB 3 "cover-image", EPUB 2 <meta name="cover">, or an image called "cover": its path in the zip and type. */
+    private fun coverRef(opf: String, base: String): Pair<String, String>? {
         val items = Regex("<item\\b[^>]*>").findAll(opf).map { it.value }.toList()
         fun isImage(t: String) = attr(t, "media-type")?.startsWith("image") == true
         val metaId = Regex("<meta\\b[^>]*\\bname\\s*=\\s*[\"']cover[\"'][^>]*>").find(opf)?.value?.let { attr(it, "content") }
@@ -109,8 +118,95 @@ object Epub {
             ?: items.firstOrNull { isImage(it) && ((attr(it, "id").orEmpty()) + attr(it, "href").orEmpty()).contains("cover", true) }
             ?: return null
         val href = attr(item, "href") ?: return null
-        val bytes = files[resolve(base, Uri.decode(href))] ?: return null
-        return bytes to (attr(item, "media-type") ?: "image/jpeg")
+        return resolve(base, Uri.decode(href)) to (attr(item, "media-type") ?: "image/jpeg")
+    }
+
+    // --- pictures (port of chapterPics / anchorPics of web/src/importer/sources.ts; keep in step) ---
+
+    private const val PIC_ON = ""
+    private const val PIC_OFF = ""
+    private val PIC_MARK = Regex("$PIC_ON(\\d+)$PIC_OFF")
+    private val IMG_TYPES = mapOf(
+        "jpg" to "image/jpeg", "jpeg" to "image/jpeg", "png" to "image/png", "gif" to "image/gif", "webp" to "image/webp",
+        "svg" to "image/svg+xml",
+    )
+    private val CAP_CLASS = Regex("caption|legend|bildunter|unterschrift|figcap", RegexOption.IGNORE_CASE)
+
+    private class RawPic(val bytes: ByteArray, val type: String, val cap: String)
+
+    /**
+     * The chapter's pictures (not the cover) with their captions; in the HTML each picture becomes a mark (its own
+     * paragraph when it stands alone) and its caption is taken out (shown under the picture, not lesson text).
+     */
+    private fun chapterPics(html: String, files: Map<String, ByteArray>, chapter: String, cover: String?): Pair<String, List<RawPic>> {
+        if (!Regex("(?i)<(img|image)\\b").containsMatchIn(html)) return html to emptyList()
+        val doc = org.jsoup.Jsoup.parse(html)
+        doc.outputSettings().prettyPrint(false)
+        val dir = chapter.substringBeforeLast('/', "")
+        val pics = ArrayList<RawPic>()
+        for (img in doc.select("img, image").toList()) {
+            if (img.root() !is org.jsoup.nodes.Document) continue        // already removed with its caption / box
+            val src = listOf("src", "href", "xlink:href").firstOrNull { img.hasAttr(it) }?.let { img.attr(it) } ?: ""
+            val path = if (src.isNotEmpty() && !Regex("^(data|https?):", RegexOption.IGNORE_CASE).containsMatchIn(src))
+                resolve(dir, Uri.decode(src.substringBefore('#'))) else ""
+            val bytes = if (path.isNotEmpty() && path != cover) files[path] else null
+            // the outermost element holding only this picture (an <svg>, a <p> or <div> around it)
+            var box: org.jsoup.nodes.Element = img.closest("svg") ?: img
+            while (true) {
+                val par = box.parent() ?: break
+                if (par === doc.body() || par.wholeText().trim().isNotEmpty() || par.select("img, image").size != 1) break
+                box = par
+            }
+            val fig = img.closest("figure")
+            var capEl = fig?.selectFirst("figcaption")
+            if (capEl == null) {
+                val next = (fig ?: box).nextElementSibling()
+                if (next != null && CAP_CLASS.containsMatchIn(next.attr("class")) && next.wholeText().length < 600) capEl = next
+            }
+            if (bytes == null) continue
+            val cap = capEl?.let { clean(it.wholeText()) } ?: ""
+            capEl?.remove()
+            val ext = path.substringAfterLast('.').lowercase()
+            val mark = PIC_ON + pics.size + PIC_OFF
+            pics += RawPic(bytes, IMG_TYPES[ext] ?: "image/jpeg", cap)
+            val outer = fig ?: box
+            if (outer !== img || outer.parent()?.wholeText()?.trim().isNullOrEmpty()) {
+                outer.replaceWith(org.jsoup.nodes.Element("p").text(mark))
+            } else outer.replaceWith(org.jsoup.nodes.TextNode(mark))
+        }
+        return doc.body().html() to pics
+    }
+
+    /** Size of a picture, or null when it does not open. */
+    private fun picSize(b: ByteArray): Pair<Int, Int>? {
+        val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeByteArray(b, 0, b.size, o)
+        return if (o.outWidth > 0 && o.outHeight > 0) o.outWidth to o.outHeight else null
+    }
+
+    /** The text without the picture marks; each picture tied to the paragraph after it (or before it). Tiny ones dropped. */
+    private fun anchorPics(text: String, raw: List<RawPic>): Pair<String, List<BookPic>> {
+        val paras = ArrayList<String>()
+        val pics = ArrayList<BookPic>()
+        var waiting = ArrayList<Int>()
+        var prev: String? = null
+        val sizes = raw.map { picSize(it.bytes) }
+        fun pic(n: Int, before: String?) {
+            val sz = sizes[n] ?: return
+            if (minOf(sz.first, sz.second) < 40 || sz.first.toLong() * sz.second < 12000) return      // ornaments, bullets
+            pics += BookPic(BookPics.extOf(raw[n].type), sz.first, sz.second, raw[n].cap, before, prev, bytes = raw[n].bytes)
+        }
+        for (p in text.split("\n\n")) {
+            val marks = PIC_MARK.findAll(p).map { it.groupValues[1].toInt() }.toList()
+            val rest = p.replace(PIC_MARK, "").replace(Regex("[ \\t]{2,}"), " ").trim()
+            if (rest.isEmpty()) { waiting.addAll(marks); continue }
+            val key = BookPics.paraKey(rest)
+            for (n in waiting + marks) pic(n, key)
+            waiting = ArrayList()
+            paras += rest; prev = key
+        }
+        for (n in waiting) pic(n, null)
+        return paras.joinToString("\n\n") to pics
     }
 
     private fun attr(tag: String, name: String): String? =

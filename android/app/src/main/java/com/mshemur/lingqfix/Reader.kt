@@ -716,6 +716,9 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
     var sentenceMode by mutableStateOf(false)
     var allSentences by mutableStateOf(false)
     var font by mutableStateOf(app.prefs.readerFont)
+    /** EPUB pictures of the lesson (BookPics.kt) and the one shown on the whole screen. */
+    var pics by mutableStateOf<List<BookPic>>(emptyList())
+    var picOpen by mutableStateOf<BookPic?>(null)
     var page by mutableStateOf(0)
 
     /** Sentence translations, and the sentences whose translation is shown. */
@@ -2737,6 +2740,9 @@ fun ReaderProgress(s: ReaderSession) {
 @Composable
 fun ReaderScreen(s: ReaderSession) {
     LaunchedEffect(s) { if (s.paragraphs == null) s.load() }
+    // EPUB pictures: from the phone, else from the server (not for local books / podcasts: negative ids)
+    LaunchedEffect(s) { if (!s.local) s.pics = BookPics.load(s.app, s.lang, s.lesson.id) }
+    s.picOpen?.let { BookPicViewer(it) { s.picOpen = null } }
     SentenceEditDialog(s)
     FullTextDialog(s)
     if (s.lookOpen) LookSheet(s)
@@ -2796,7 +2802,11 @@ fun ReaderScreen(s: ReaderSession) {
  * Part of a paragraph that lies on one page: the first sentence from chunk [first], the last one up to chunk
  * [last] (exclusive; -1 = to its end). A sentence that does not fit is split at a line, its rest starts the next page.
  */
-private class Block(val sents: List<Sent>, val first: Int = 0, val last: Int = -1, val start: Boolean = false)
+private class Block(
+    val sents: List<Sent>, val first: Int = 0, val last: Int = -1, val start: Boolean = false,
+    /** EPUB pictures above the paragraph's start / below its end (see [BookPics]). */
+    val before: List<PicBox> = emptyList(), val after: List<PicBox> = emptyList(),
+)
 
 /** Key of a chunk in the hyphenation map: sentence id + chunk index. */
 private fun splitKey(sent: Int, chunk: Int) = (sent.toLong() shl 20) or chunk.toLong()
@@ -2927,6 +2937,26 @@ private class TextMetrics(
     private val chunkGap = px(size * 0.3f)
     private val lineGap = px(2f)
 
+    /**
+     * EPUB picture on a page ([BookPicView] draws it the same size; port of the web's Pics): a page illustration grows to
+     * the column, a small one keeps its natural size (1 px = 1 dp, like CSS); [n] pictures of the paragraph share the room
+     * of the page height [pageH] (70 % for a big one, 42 % for a small one), less the caption and the margins.
+     */
+    fun picBox(p: BookPic, n: Int, pageH: Int): PicBox {
+        val big = BookPics.isBigPic(p.w, p.h)
+        val margins = px(size * 0.4f) + px(size * 0.7f)
+        val capStyle = text.copy(fontSize = (size * 0.62f).sp, lineHeight = (size * 0.62f * 1.3f).sp)
+        val capH = if (p.cap.isBlank()) 0
+        else m.measure(p.cap, capStyle, maxLines = 3, constraints = Constraints(maxWidth = width)).size.height + px(size * 0.35f)
+        val room = ((if (big) 0.70f else 0.42f) * pageH / maxOf(1, n)).toInt() - capH - margins - px(14f)
+        val maxH = maxOf(if (p.cap.isBlank()) px(48f) else 0, room)
+        val ratio = p.w.toFloat() / p.h
+        val maxW = if (big) width.toFloat() else minOf(width.toFloat(), px(p.w.toFloat()).toFloat())
+        val wPx = minOf(maxW, maxH * ratio).coerceAtLeast(1f)
+        val hPx = (wPx / ratio).toInt().coerceAtLeast(1)
+        return PicBox(p, wPx.toInt(), hPx, capH, hPx + capH + margins)
+    }
+
     private val bold = text.copy(fontWeight = FontWeight.Bold)
     private fun w(t: String, heading: Boolean = false) =
         if (heading) widths.getOrPut("$t") { m.measure(t, bold, maxLines = 1, softWrap = false).size.width }
@@ -2996,7 +3026,11 @@ private class TextMetrics(
  * Pages from the bare text: a paragraph is split between pages at a sentence boundary; only a sentence taller
  * than a page is split at a line.
  */
-private suspend fun paginate(paras: List<List<Sent>>, metrics: TextMetrics, h: Int, gap: Int, cut: Boolean = false): List<List<Block>> {
+private suspend fun paginate(
+    paras: List<List<Sent>>, metrics: TextMetrics, h: Int, gap: Int, cut: Boolean = false,
+    /** EPUB pictures (BookPics.kt): drawn above a paragraph's start / below its end, their height counts. */
+    pics: PicPlaces = PicPlaces.NONE,
+): List<List<Block>> {
     // a paragraph starts with an indent (not a heading, not the rest of a paragraph from the last page)
     fun ind(para: List<Sent>, from: Int, fromChunk: Int) =
         if (from == 0 && fromChunk == 0 && !para[0].heading && para[0].aside.isEmpty()) metrics.indent else 0
@@ -3012,15 +3046,27 @@ private suspend fun paginate(paras: List<List<Sent>>, metrics: TextMetrics, h: I
         kotlinx.coroutines.yield()          // a newer layout (font, width) cancels this one
         var from = 0
         var fromChunk = 0
+        // pictures of the paragraph: they share the page height (n = all of them, before and after)
+        val picsB = para.firstOrNull()?.let { pics.before[it.id] }.orEmpty()
+        val picsA = para.lastOrNull()?.let { pics.after[it.id] }.orEmpty()
+        val boxB = picsB.map { metrics.picBox(it, picsB.size + picsA.size, h) }
+        val boxA = picsA.map { metrics.picBox(it, picsB.size + picsA.size, h) }
+        val heightB = boxB.sumOf { it.total }
+        val heightA = boxA.sumOf { it.total }
         while (from < para.size) {
             // heights up to every chunk of para[from..], in one pass
             val start = from == 0 && fromChunk == 0
             val cb0 = metrics.chunkBottoms(para.subList(from, para.size), fromChunk, ind(para, from, fromChunk))
             // PDF book: a caption / box paragraph has a small label above its start
-            val lab = if (start && para[0].aside.isNotEmpty()) metrics.labelH else 0
-            val cb = if (lab == 0) cb0 else cb0.map { a -> IntArray(a.size) { a[it] + lab } }
+            val lab = (if (start && para[0].aside.isNotEmpty()) metrics.labelH else 0) + (if (start) heightB else 0)
+            val cb1 = if (lab == 0) cb0 else cb0.map { a -> IntArray(a.size) { a[it] + lab } }
+            // the pictures after the paragraph hang on its last chunk
+            val cb = if (heightA == 0) cb1 else cb1.mapIndexed { j, a ->
+                if (j < cb1.lastIndex) a else IntArray(a.size) { k -> a[k] + (if (k == a.lastIndex) heightA else 0) }
+            }
+            val bef = if (start) boxB else emptyList()
             val hRest = cb.last().last()
-            if (used + need(hRest) <= h) { used += need(hRest); cur += Block(para.subList(from, para.size), fromChunk, start = start); break }
+            if (used + need(hRest) <= h) { used += need(hRest); cur += Block(para.subList(from, para.size), fromChunk, start = start, before = bef, after = boxA); break }
             // the last chunk that still fits on this page
             var bj = -1
             var bc = -1
@@ -3041,7 +3087,7 @@ private suspend fun paginate(paras: List<List<Sent>>, metrics: TextMetrics, h: I
                 // it goes to the next page whole, unless it alone is taller than a page
                 if (bj > 0) {
                     used += need(cb[bj - 1].last())
-                    cur += Block(para.subList(from, from + bj), fromChunk, start = start)
+                    cur += Block(para.subList(from, from + bj), fromChunk, start = start, before = bef)
                     from += bj; fromChunk = 0
                     flush(); continue
                 }
@@ -3049,10 +3095,11 @@ private suspend fun paginate(paras: List<List<Sent>>, metrics: TextMetrics, h: I
             }
             used += need(bh)
             if (end >= sent.chunks.size) {
-                cur += Block(para.subList(from, from + bj + 1), fromChunk, start = start)
+                cur += Block(para.subList(from, from + bj + 1), fromChunk, start = start, before = bef,
+                    after = if (from + bj + 1 == para.size) boxA else emptyList())
                 from += bj + 1; fromChunk = 0
             } else {
-                cur += Block(para.subList(from, from + bj + 1), fromChunk, end, start = start)
+                cur += Block(para.subList(from, from + bj + 1), fromChunk, end, start = start, before = bef)
                 from += bj; fromChunk = end
             }
             flush()
@@ -3093,11 +3140,12 @@ private fun PagedText(s: ReaderSession, paras: List<List<Sent>>) {
         val h = if (constraints.hasBoundedHeight) ((constraints.maxHeight - 2 * padV) * 0.99f).toInt() else Int.MAX_VALUE
         val font = s.font
         // the old pages stay on screen until the new ones are ready; the pages carry the spread size they were made for
-        val pages by produceState<Triple<List<List<Block>>, Map<Long, Int>, Int>?>(null, paras, font, w, h, gap, density, book, spacing, indentEm, perPage, faceKey) {
+        val places = remember(s.pics, paras) { BookPics.place(s.pics, paras) }
+        val pages by produceState<Triple<List<List<Block>>, Map<Long, Int>, Int>?>(null, paras, font, w, h, gap, density, book, spacing, indentEm, perPage, faceKey, places) {
             value = withContext(Dispatchers.Default) {
                 lock.withLock {
                     val m = TextMetrics(measurer, density, font, w, textStyle, widths, book, spacing, indentEm, s.lang)
-                    Triple(paginate(paras, m, h, gap, cut = book), HashMap(m.splits), perPage)
+                    Triple(paginate(paras, m, h, gap, cut = book, pics = places), HashMap(m.splits), perPage)
                 }
             }
         }
@@ -3200,7 +3248,14 @@ private fun PageColumn(s: ReaderSession, page: List<Block>, modifier: Modifier) 
             .padding(start = sidePad(s), end = (sidePad(s) - textHang(s)).coerceAtLeast(0.dp), top = 6.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(s.paraGap),
     ) {
-        page.forEach { b -> Paragraph(s, b.sents, b.first, b.last, b.start, label = b.start) }
+        page.forEach { b ->
+            if (b.before.isEmpty() && b.after.isEmpty()) Paragraph(s, b.sents, b.first, b.last, b.start, label = b.start)
+            else Column {
+                b.before.forEach { BookPicView(s, it) }
+                Paragraph(s, b.sents, b.first, b.last, b.start, label = b.start)
+                b.after.forEach { BookPicView(s, it) }
+            }
+        }
     }
 }
 

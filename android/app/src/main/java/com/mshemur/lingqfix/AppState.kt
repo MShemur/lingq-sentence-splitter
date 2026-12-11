@@ -1014,16 +1014,18 @@ class CheckSession(private val app: AppState, val lang: String, private val less
             .distinct()
 }
 
-class ImportItem(title: String, text: String, selected: Boolean) {
+class ImportItem(title: String, text: String, selected: Boolean, pics: List<BookPic> = emptyList()) {
     var title by mutableStateOf(title)
     var text by mutableStateOf(text)
     var selected by mutableStateOf(selected)
     /** Titles of the chapters merged into this one (shown as "объединено: ..."). */
     var merged by mutableStateOf<List<String>>(emptyList())
     val words get() = countWords(text)
+    /** EPUB pictures of this chapter (BookPics.kt); merged chapters bring theirs along. */
+    var pics by mutableStateOf(pics)
 
     /** Independent copy (for the undo snapshot). */
-    fun copyItem(): ImportItem = ImportItem(title, text, selected).also { it.merged = merged }
+    fun copyItem(): ImportItem = ImportItem(title, text, selected, pics).also { it.merged = merged }
 }
 
 /** One group of the merge plan: [keep] is the chapter whose title stays; [ids] are all chapters of the group in text order. */
@@ -1175,7 +1177,11 @@ class ImportSession(private val app: AppState) {
         pdfDraft = PdfDraft(doc, pages, title, words, mainWords, ordered)
     }
 
+    /** EPUB pictures of a single-chapter book (pasted-text form). */
+    private var singlePics: List<BookPic> = emptyList()
+
     private fun setSingle(title: String, text: String) {
+        singlePics = emptyList()
         pasteMode = true; isBook = false; items.clear(); mergeUndo = null
         pasteTitle = title; pasteText = text
     }
@@ -1450,12 +1456,14 @@ class ImportSession(private val app: AppState) {
                 } else {
                     val (n, texts, cv) = withContext(Dispatchers.IO) { Sources.read(app.ctx, uri) }
                     if (cv != null) setCover(cv, n)
-                    if (texts.size == 1) setSingle(texts[0].title.ifBlank { n.substringBeforeLast('.') }, texts[0].text)
-                    else {
+                    if (texts.size == 1) {
+                        setSingle(texts[0].title.ifBlank { n.substringBeforeLast('.') }, texts[0].text)
+                        singlePics = texts[0].pics
+                    } else {
                         isBook = true
                         items.clear(); mergeUndo = null
                         // Short EPUB parts (cover, title page, imprint) are not preselected.
-                        items.addAll(texts.map { ImportItem(it.title.ifBlank { n }, it.text, countWords(it.text) >= 100) })
+                        items.addAll(texts.map { ImportItem(it.title.ifBlank { n }, it.text, countWords(it.text) >= 100, it.pics) })
                     }
                 }
             } catch (e: Throwable) {
@@ -1465,9 +1473,9 @@ class ImportSession(private val app: AppState) {
         }
     }
 
-    private fun selected(): List<Pair<String, String>> =
-        if (pasteMode) listOf(pasteTitle.ifBlank { "Текст" } to pasteText).filter { it.second.isNotBlank() }
-        else items.filter { it.selected }.mapIndexed { i, item -> (if (isBook) "${i + 1}: ${item.title}" else item.title) to item.text }
+    private fun selected(): List<Triple<String, String, List<BookPic>>> =
+        if (pasteMode) listOf(Triple(pasteTitle.ifBlank { "Текст" }, pasteText, singlePics)).filter { it.second.isNotBlank() }
+        else items.filter { it.selected }.mapIndexed { i, item -> Triple(if (isBook) "${i + 1}: ${item.title}" else item.title, item.text, item.pics) }
 
     fun selectedCount() = if (pasteMode) (if (pasteText.isBlank()) 0 else 1) else items.count { it.selected }
 
@@ -1514,8 +1522,10 @@ class ImportSession(private val app: AppState) {
             val keepItem = items[g.keep]
             val others = g.ids.filter { it != g.keep }
             val joined = g.ids.joinToString("\n\n") { items[it].text }
+            val joinedPics = g.ids.flatMap { items[it].pics }
             val names = others.flatMap { listOf(items[it].title) + items[it].merged }
             keepItem.text = joined
+            keepItem.pics = joinedPics
             keepItem.merged = keepItem.merged + names
             keepItem.selected = true
             absorbed += others
@@ -1547,14 +1557,18 @@ class ImportSession(private val app: AppState) {
         // Audio (podcast, recording): ONE lesson however long: the first <= 5000 words are imported with the audio,
         // the rest is added to the lesson afterwards. Books / files: parts of the chosen size, below LingQ's limit.
         var rest = ""
+        // EPUB pictures of each job (same order as [jobs]; empty for audio): the ones whose paragraph is in the job's text
+        val jobPics = ArrayList<List<BookPic>>()
         val jobs = if (audio != null) selected().take(1).map { (title, text) ->
             val parts = Sources.splitLong(text, LINGQ_MAX_WORDS - 1000)
             rest = parts.drop(1).joinToString("\n\n")
             title to parts.firstOrNull().orEmpty()
         } else {
             val max = minOf(splitWords.toIntOrNull()?.takeIf { it > 0 } ?: LINGQ_MAX_WORDS, LINGQ_MAX_WORDS)
-            selected().flatMap { (title, text) ->
+            selected().flatMap { (title, text, pics) ->
                 val parts = Sources.splitLong(text, max)
+                val taken = HashSet<BookPic>()
+                parts.forEach { jobPics += if (pics.isEmpty()) emptyList() else BookPics.picsOf(it, pics, taken) }
                 if (parts.size == 1) listOf(title to parts[0]) else parts.mapIndexed { i, p -> "$title (${i + 1})" to p }
             }
         }
@@ -1610,6 +1624,12 @@ class ImportSession(private val app: AppState) {
                             continue
                         }
                         uploaded += Lesson(id, title)
+                        jobPics.getOrNull(i)?.takeIf { it.isNotEmpty() }?.let { ps ->
+                            try {
+                                BookPics.save(app, lang, id, ps)
+                                AppLog.add("import", "Урок $id: картинок ${ps.size}")
+                            } catch (e: Throwable) { AppLog.error("import", "Картинки урока $id", e) }
+                        }
                         val level = app.useGemini      // since v1.83 always (no switch), like the split fix
                         if (!autoFix && !level && audio == null) {
                             line(i, "✅"); done++; progress = done.toFloat() / jobs.size
