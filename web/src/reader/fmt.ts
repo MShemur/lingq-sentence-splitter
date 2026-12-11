@@ -115,9 +115,14 @@ export function remapFmt(oldText: string, newText: string, fmt: readonly FmtRang
 /** Whole [start, end) already has [kind] -> taken off there, else put on. */
 export function toggleFmt(fmt: readonly FmtRange[], start: number, end: number, kind: FmtKind): FmtRange[] {
   if (end <= start) return normFmt(fmt)
+  return applyFmt(fmt, start, end, kind, !hasFmt(fmt, start, end, kind))
+}
+
+/** [kind] put on [start, end) (on = true) or taken off there (on = false); the caller decides, so UI and result agree. */
+export function applyFmt(fmt: readonly FmtRange[], start: number, end: number, kind: FmtKind, on: boolean): FmtRange[] {
+  if (end <= start) return normFmt(fmt)
+  if (on) return normFmt([...fmt, [start, end, kind]])
   const of = normFmt(fmt).filter((r) => r[2] === kind)
-  const covered = of.some((r) => r[0] <= start && r[1] >= end)
-  if (!covered) return normFmt([...fmt, [start, end, kind]])
   const out: FmtRange[] = normFmt(fmt).filter((r) => r[2] !== kind)
   for (const [a, e] of of) {
     if (e <= start || a >= end) { out.push([a, e, kind]); continue }
@@ -125,6 +130,13 @@ export function toggleFmt(fmt: readonly FmtRange[], start: number, end: number, 
     if (e > end) out.push([end, e, kind])
   }
   return normFmt(out)
+}
+
+/** Stored text trimmed (as the reader does) with its ranges moved by the leading whitespace cut off. */
+export function trimFmt(text: string, fmt: readonly FmtRange[]): { text: string; fmt: FmtRange[] } {
+  const lead = text.length - text.trimStart().length
+  const t = text.trim()
+  return { text: t, fmt: normFmt(fmt.map((r) => [r[0] - lead, r[1] - lead, r[2]] as FmtRange), t.length) }
 }
 
 /** Whether every char of [start, end) has [kind]. */

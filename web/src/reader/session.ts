@@ -23,7 +23,7 @@ import { asides as pdfAsides, link as pdfLinkOf, map as pdfMap, type PdfLink } f
 import { addAudioBookmark, audioBookmarks, removeBookmark, type Bookmark as Bm } from '../bookmarks'
 import { matchWords, remapPinned, wordSlots, type WordSlot } from './remap'
 import { loadTranscript, type PodEpisode, type PodSent } from '../podplay'
-import { emphSpans, fromStars, normFmt, remapFmt, sentenceFmt, toggleFmt, toStars, type FmtRange } from './fmt'
+import { applyFmt, emphSpans, fromStars, normFmt, remapFmt, sentenceFmt, toStars, trimFmt, type FmtRange } from './fmt'
 
 // --- model ---
 
@@ -114,8 +114,8 @@ function chunks(tokens: Token[]): Token[][] {
 
 /** Text of an editor sentence object; on our server with fmt the ranges are drawn as stars (for the AI / plain-text export only). */
 function starText(o: any, srv: boolean): string {
-  const t = String(o?.text ?? '').trim()
-  return srv && Array.isArray(o?.fmt) ? toStars(t, o.fmt) : t
+  if (srv && Array.isArray(o?.fmt)) { const b = trimFmt(String(o?.text ?? ''), o.fmt); return toStars(b.text, b.fmt) }
+  return String(o?.text ?? '').trim()
 }
 
 /** One sentence of the lesson; [id] is unique in the lesson, [lingqIndex] is LingQ's 1-based index. */
@@ -151,7 +151,8 @@ export function parseSentences(a: any[]): Sent[][] {
     // LingQ's paragraph style: "h1".."h6" are headings (drawn bold), plain text is "p"
     const heading = /^h[1-6]$/i.test(String(p?.style ?? ''))
     for (const s of p?.sentences ?? []) {
-      const text = String(s.text ?? '').trim()
+      const rawText = String(s.text ?? '')
+      const text = rawText.trim()
       if (!text) continue
       const tr: Record<string, string> = {}
       for (const t of s.translations ?? []) {
@@ -161,7 +162,7 @@ export function parseSentences(a: any[]): Sent[][] {
       const ts = Array.isArray(s.timestamp) ? s.timestamp : null
       const sec = (v: unknown) => (typeof v === 'number' && v >= 0 ? Math.round(v * 1000) : -1)
       const sent = new Sent(id, text, tr, typeof s.index === 'number' ? s.index : id + 1, sec(ts?.[0]), sec(ts?.[1]),
-        Array.isArray(s.fmt) ? normFmt(s.fmt, text.length) : null)
+        Array.isArray(s.fmt) ? trimFmt(rawText, s.fmt).fmt : null) // ranges belong to the stored (untrimmed) text
       sent.heading = heading
       id++
       para.push(sent)
@@ -739,7 +740,11 @@ export class ReaderSession {
             ...('timestamp' in tmpl ? { timestamp: [null, null] } : {}),
           }
           if (!old.has(t)) delete o.fmt // a new sentence does not inherit the template's ranges
-          if (srv) { delete o.fmt; o.text = t; o.cleanText = t } // stars only while merging; converted back below
+          if (srv && old.has(t) && Array.isArray(o.fmt)) {
+            // text came back unchanged: keeps its literal text + ranges (a literal * or _ is not markup)
+            const b = trimFmt(String(o.text ?? ''), o.fmt)
+            o.text = b.text; o.cleanText = b.text; o.fmt = b.fmt
+          } else if (srv) { delete o.fmt; o.text = t; o.cleanText = t } // stars only while merging; converted back below
           o.index = ++idx
           return o
         })
@@ -750,6 +755,7 @@ export class ReaderSession {
       markdownHeadings(out)
       fix(out)
       if (srv) for (const p of out) for (const o of p.sentences ?? []) {
+        if (Array.isArray(o.fmt)) continue
         const { plain, fmt } = fromStars(String(o.text ?? '').trim())
         o.text = plain; o.cleanText = plain; o.fmt = fmt
       }
@@ -1110,7 +1116,7 @@ export class ReaderSession {
     if (!newText) { this.editError.value = 'Предложение не может быть пустым'; return }
     // our server: plain text + ranges (the dialog edits the plain text, [fmt] belongs to [text]; ranges follow the edit)
     const newFmt = api.isServer() ? remapFmt(text, newText, fmt ?? []) : undefined
-    if (newText === s.text && newTr === this.shownTranslation(id) && (!newFmt || (s.fmt && JSON.stringify(s.fmt) === JSON.stringify(newFmt)))) { this.editing.value = null; return }
+    if (newText === s.text && newTr === this.shownTranslation(id) && (!newFmt || JSON.stringify(s.fmt ?? []) === JSON.stringify(newFmt))) { this.editing.value = null; return }
     this.editSaving.value = true; this.editError.value = null
     log('reader', `Правка предложения ${id}`)
     try {
@@ -1185,7 +1191,7 @@ export class ReaderSession {
         }
         return off - n
       }
-      const fmt = toggleFmt(base.fmt, cut(a), cut(e), 'b')
+      const fmt = applyFmt(base.fmt, cut(a), cut(e), 'b', on) // same decision (words) as the UI state
       this.boldBusy = true
       log('reader', `${on ? 'Жирный' : 'Без жирного'}: предложение ${id}`)
       try {
