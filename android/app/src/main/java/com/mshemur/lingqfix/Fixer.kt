@@ -97,8 +97,21 @@ object Fixer {
 
     fun mergeSentences(a: JSONObject, b: JSONObject): JSONObject {
         val m = JSONObject(a.toString())
-        m.put("text", joinText(str(a, "text"), str(b, "text")))
-        m.put("cleanText", joinText(str(a, "cleanText", str(a, "text")), str(b, "cleanText", str(b, "text"))))
+        if (a.has("fmt") || b.has("fmt")) {
+            // bold / italic ranges (Fmt.kt): a legacy side (stars in the text) is converted first, b's ranges shift behind a's
+            val sa = Fmt.sentenceFmt(str(a, "text"), Fmt.fromJson(a)); val sb = Fmt.sentenceFmt(str(b, "text"), Fmt.fromJson(b))
+            val joined = joinText(sa.plain, sb.plain)
+            val aLen = sa.plain.trimEnd().length
+            val bLead = sb.plain.length - sb.plain.trimStart().length
+            val bf = sb.fmt.map { FmtRange(maxOf(0, it.a - bLead), maxOf(0, it.e - bLead), it.k) }.filter { it.e > it.a }
+            val bLen = sb.plain.trimStart().length
+            m.put("text", joined)
+            m.put("cleanText", joined)
+            m.put("fmt", Fmt.toJson(Fmt.concat(aLen, sa.fmt, joined.length - aLen - bLen, bf)))
+        } else {
+            m.put("text", joinText(str(a, "text"), str(b, "text")))
+            m.put("cleanText", joinText(str(a, "cleanText", str(a, "text")), str(b, "cleanText", str(b, "text"))))
+        }
         m.put("phrases", concat(a.optJSONArray("phrases"), b.optJSONArray("phrases")))
         m.put("notes", concat(a.optJSONArray("notes"), b.optJSONArray("notes")))
         val tr = LinkedHashMap<String, JSONObject>()
@@ -155,7 +168,8 @@ object Fixer {
                 for (k in listOf("text", "cleanText")) {
                     if (!s.has(k) || s.isNull(k)) continue
                     val v = s.getString(k)
-                    val c = cleanText(v)
+                    // a sentence with fmt has literal text: no markdown unescaping (it would also shift the ranges)
+                    val c = if (s.has("fmt")) v.replace('․', '.') else cleanText(v)
                     if (c != v) {
                         if (k == "text") changes += Change(ChangeKind.CLEANUP, c)
                         s.put(k, c)

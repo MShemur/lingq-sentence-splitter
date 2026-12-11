@@ -1712,8 +1712,11 @@ class ImportSession(private val app: AppState) {
             if (p.has("style")) p.put("style", "p")
             val arr = JSONArray()
             ss.forEach { t ->
-                arr.put(JSONObject(tmpl.toString()).put("text", t).put("cleanText", t)
-                    .put("translations", JSONArray()).put("phrases", JSONArray()).put("notes", JSONArray()).put("index", ++idx))
+                val o = JSONObject(tmpl.toString()).put("text", t).put("cleanText", t)
+                    .put("translations", JSONArray()).put("phrases", JSONArray()).put("notes", JSONArray()).put("index", ++idx)
+                o.remove("fmt")                                  // never inherit the template's ranges
+                if (app.api.isServer) Fmt.putStars(o, t)         // own server: plain text + ranges, no stars stored
+                arr.put(o)
             }
             p.put("sentences", arr)
             paras.put(p)

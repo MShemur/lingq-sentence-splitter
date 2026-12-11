@@ -155,6 +155,11 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -181,8 +186,10 @@ class Sent(
     val heading: Boolean = false,
     /** PDF book: in a caption ("c") / box ("o") paragraph, labelled in the text view; "" = body. */
     val aside: String = "",
+    /** Bold / italic ranges of [text] (own server, see Fmt.kt); null = legacy sentence, the stars in the text are markup. */
+    val fmt: List<FmtRange>? = null,
 ) {
-    val tokens: List<Token> = styledTokens(text)
+    val tokens: List<Token> = styledTokens(text, fmt)
     /** The text as shown (without the ** / * markers): for translations, the AI, bookmarks. */
     val plain: String = tokens.joinToString("") { it.text }
     val chunks: List<List<Token>> = chunks(tokens)
@@ -208,8 +215,22 @@ class Sent(
         }
 
         /** Tokens with the emphasis markers hidden (token indexes stay those of the raw text), words flagged bold / italic. */
-        private fun styledTokens(text: String): List<Token> {
+        private fun styledTokens(text: String, fmt: List<FmtRange>? = null): List<Token> {
             val raw = tokenize(text)
+            if (fmt != null) {
+                // the text is literal: styles come from the ranges (token indexes stay those of tokenize(text))
+                if (fmt.isEmpty()) return raw
+                val st = IntArray(text.length)            // 1 bold, 2 italic
+                for (r in fmt) for (q in maxOf(0, r.a) until minOf(text.length, r.e)) st[q] = st[q] or (if (r.k == 'b') 1 else 2)
+                var at = 0
+                return raw.map { t ->
+                    val a = at
+                    at += t.text.length
+                    var v = st.getOrElse(a) { 0 }
+                    if (!t.isWord) { v = 0; for (k in a until at) if (!text[k].isWhitespace()) { v = st[k]; break } }
+                    if (v != 0) Token(t.text, t.isWord, t.index, (v and 1) != 0, (v and 2) != 0) else t
+                }
+            }
             val spans = emphSpans(text)
             if (spans.isEmpty()) return raw
             val hide = BooleanArray(text.length)
@@ -341,6 +362,9 @@ internal class LessonNotes(private val file: File) {
     }
 }
 
+/** A sentence whose text (and, on our own server, bold / italic ranges) is rewritten; [fmt] null = text with stars (LingQ). */
+internal class TextChange(val st: Sent, val text: String, val fmt: List<FmtRange>?)
+
 /** A lesson's paragraphs (LingQ editor JSON) -> sentences as the reader shows them; ids = running counter over the non-empty ones. */
 internal fun parseSentences(a: JSONArray): List<List<Sent>> {
     var id = 0
@@ -364,7 +388,7 @@ internal fun parseSentences(a: JSONArray): List<List<Sent>> {
             val ts = s.optJSONArray("timestamp")
             val start = if (ts != null && ts.length() >= 2 && !ts.isNull(0)) (ts.optDouble(0, -1.0) * 1000).toLong() else -1L
             val end = if (ts != null && ts.length() >= 2 && !ts.isNull(1)) (ts.optDouble(1, -1.0) * 1000).toLong() else -1L
-            val sent = Sent(id, text, tr, s.optInt("index", id + 1), start, end, heading)
+            val sent = Sent(id, text, tr, s.optInt("index", id + 1), start, end, heading, fmt = Fmt.fromJson(s, text.length))
             id++
             para += sent
         }
@@ -876,7 +900,10 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
 
     /** The lesson as plain text: paragraphs split by an empty line, headings marked "# ". */
     fun fullText(): String = (paragraphs ?: emptyList()).joinToString("\n\n") { p ->
-        (if (p.firstOrNull()?.heading == true) "# " else "") + p.joinToString(" ") { it.text.trim() }
+        // own server: the ranges are drawn as stars so that editing keeps them (rewrite() converts them back)
+        (if (p.firstOrNull()?.heading == true) "# " else "") + p.joinToString(" ") { st ->
+            if (srvFmt && st.fmt != null) Fmt.toStars(st.text.trim(), st.fmt) else st.text.trim()
+        }
     }
 
     /** The AI cleanup of the import, piece by piece ([progress] "2 из 5"); a piece the AI returns empty stays as it was. */
@@ -916,6 +943,7 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
                     var tmpl: JSONObject? = null
                     var pTmpl: JSONObject? = null
                     var count = 0
+                    val srv = srvFmt        // own server: texts go to the AI with stars and come back as plain text + ranges
                     val parts = mutableListOf<String>()
                     for (i in 0 until paras.length()) {
                         val p = paras.getJSONObject(i)
@@ -923,7 +951,7 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
                         val texts = mutableListOf<String>()
                         for (j in 0 until ss.length()) {
                             val o = ss.getJSONObject(j)
-                            val t = o.optString("text").trim()
+                            val t = Fmt.starText(o, srv)
                             if (t.isEmpty()) continue
                             if (tmpl == null) { tmpl = o; pTmpl = p }
                             old.putIfAbsent(t, o)
@@ -948,6 +976,8 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
                                 .put("text", t).put("cleanText", t)
                                 .put("translations", JSONArray()).put("phrases", JSONArray()).put("notes", JSONArray())
                                 .put("timestamp", JSONArray().put(JSONObject.NULL).put(JSONObject.NULL))
+                            o.remove("fmt")        // never inherit the template's ranges
+                            if (srv) o.put("text", t).put("cleanText", t)      // stars only while merging; converted back below
                             arr.put(o.put("index", ++idx))
                         }
                         p.put("sentences", arr)
@@ -957,6 +987,10 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
                     markdownHeadings(out)
                     app.backups.save(lang, Lesson(lesson.id, title), JSONArray(paras.toString()))
                     Fixer.fix(out)
+                    if (srv) for (i in 0 until out.length()) {
+                        val ss = out.getJSONObject(i).optJSONArray("sentences") ?: continue
+                        for (j in 0 until ss.length()) { val o = ss.getJSONObject(j); Fmt.putStars(o, o.optString("text").trim()) }
+                    }
                     try {
                         app.api.saveParagraphs(lang, lesson.id, out)
                         Triple(count, idx, 0)
@@ -966,7 +1000,7 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
                         if (courseId <= 0) throw e
                         val text = (0 until out.length()).joinToString("\n\n") { i ->
                             val ss = out.getJSONObject(i).getJSONArray("sentences")
-                            (0 until ss.length()).joinToString(" ") { ss.getJSONObject(it).optString("text") }
+                            (0 until ss.length()).joinToString(" ") { Fmt.starText(ss.getJSONObject(it), srv) }
                         }
                         Triple(count, idx, app.api.importLesson(lang, courseId, "$title (исправлено)", text))
                     }
@@ -1682,7 +1716,15 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
         if (isPod) return "Расшифровку подкаста пока нельзя править"
         if (boldBusy) return "Жирный: подождите, сохраняю предыдущее"
         val ch = nums.distinct().sorted().mapNotNull { sentences.getOrNull(it - 1) }
-            .mapNotNull { st -> boldWhole(st.text, on).takeIf { it != st.text }?.let { st to it } }
+            .mapNotNull { st ->
+                if (srvFmt) {
+                    // own server: ranges, no stars (a legacy sentence is converted on the way)
+                    val b = Fmt.sentenceFmt(st.text, st.fmt)
+                    val f = if (on) Fmt.norm(b.fmt + FmtRange(0, b.plain.length, 'b'), b.plain.length) else b.fmt.filter { it.k != 'b' }
+                    val same = if (st.fmt != null) f == st.fmt else (b.plain == st.text && f.isEmpty())
+                    if (same) null else TextChange(st, b.plain, f)
+                } else boldWhole(st.text, on).takeIf { it != st.text }?.let { TextChange(st, it, null) }
+            }
         val what = if (on) "Жирным" else "Без жирного"
         if (ch.isEmpty()) return "$what: менять нечего"
         boldBusy = true
@@ -1962,18 +2004,20 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
      * a backup is kept on the phone, only this sentence is changed, the structure is saved as is.
      */
     /** Saves the sentence; [then] (the previous / next sentence) opens in the window afterwards instead of closing it. */
-    fun saveEdit(id: Int, text: String, translation: String, then: Int? = null) {
+    fun saveEdit(id: Int, text: String, translation: String, then: Int? = null, fmt: List<FmtRange>? = null) {
         val s = sentById[id] ?: return
         val newText = text.trim().replace(Regex("\\s+"), " ")
         val newTr = translation.trim()
         if (newText.isEmpty()) { editError = "Предложение не может быть пустым"; return }
         fun next() { editing = then; if (then != null) jumpTo(then) }
-        if (newText == s.text && newTr == shownTranslation(id)) { next(); return }
+        // own server: plain text + ranges ([fmt] belongs to [text]; the ranges follow the whitespace clean-up)
+        val newFmt = if (srvFmt) Fmt.remap(text, newText, fmt ?: emptyList()) else null
+        if (newText == s.text && newTr == shownTranslation(id) && (newFmt == null || (s.fmt != null && s.fmt == newFmt))) { next(); return }
         editSaving = true; editError = null
         AppLog.add("reader", "Правка предложения $id")
         app.scope.launch {
             try {
-                writeSentence(s, newText, newTr)
+                writeSentence(s, newText, newTr, newFmt)
                 next()
                 app.say("Предложение сохранено")
             } catch (e: Throwable) {
@@ -1985,7 +2029,7 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
     }
 
     /** Reads the lesson again, keeps a backup, changes only sentence [s] (text, translation), saves the structure as is. */
-    private suspend fun writeSentence(s: Sent, newText: String, newTr: String) {
+    private suspend fun writeSentence(s: Sent, newText: String, newTr: String, newFmt: List<FmtRange>? = null) {
         if (isPod) throw ApiException("Расшифровку подкаста пока нельзя править")
         val b = localBook
         if (b != null) {
@@ -2001,11 +2045,16 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
             if (newTr.isNotEmpty()) { sentTr[s.id] = newTr; keepTr(s.id, newTr) }
             return
         }
+        var savedFmt: List<FmtRange>? = null
         withContext(Dispatchers.IO) {
             val paras = app.api.editor(lang, lesson.id)
             val js = findSentence(paras, s) ?: throw ApiException("Предложение не найдено в уроке — обновите урок")
             app.backups.save(lang, Lesson(lesson.id, title), JSONArray(paras.toString()))
-            if (newText != s.text) {
+            if (newFmt != null) {
+                // own server: plain text + ranges, no stars
+                Fmt.put(js, newText, newFmt)
+                savedFmt = Fmt.norm(newFmt, newText.length)
+            } else if (newText != s.text) {
                 js.put("text", newText)
                 // LingQ's own cleanText drops the bold markers (** __) and keeps the italic ones
                 js.put("cleanText", newText.replace(Regex("\\*\\*|__"), ""))
@@ -2019,15 +2068,25 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
             }
             app.api.saveParagraphs(lang, lesson.id, paras)
         }
-        replaceSentence(s, newText, newTr)
+        replaceSentence(s, newText, newTr, savedFmt)
+    }
+
+    /** Whether the lesson text lives as plain text + ranges (own server, a real lesson), not with stars. */
+    private val srvFmt: Boolean get() = app.api.isServer && localBook == null && !isPod
+
+    /** Text and ranges the sentence editor starts from (own server: stars of a legacy sentence converted); null = LingQ, text as is. */
+    fun editBase(id: Int): FmtText? {
+        val s = sentById[id] ?: return null
+        if (!srvFmt) return null
+        return Fmt.sentenceFmt(s.text, s.fmt)
     }
 
     /** Several sentences get new texts (translations stay) in one write: one backup, one save. */
-    private suspend fun writeTexts(ch: List<Pair<Sent, String>>) {
+    private suspend fun writeTexts(ch: List<TextChange>) {
         if (isPod) throw ApiException("Расшифровку подкаста пока нельзя править")
         val b = localBook
         if (b != null) {
-            val want = ch.associate { (st, t) -> st.id to (st.text to t) }
+            val want = ch.associate { c -> c.st.id to (c.st.text to c.text) }
             withContext(Dispatchers.IO) {
                 val paras = PdfBooks.readSentences(app.ctx, b)
                 var k = 0
@@ -2036,17 +2095,19 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
             }
         } else withContext(Dispatchers.IO) {
             val paras = app.api.editor(lang, lesson.id)
-            val js = ch.map { (st, _) -> findSentence(paras, st) ?: throw ApiException("Предложение не найдено в уроке — обновите урок") }
+            val js = ch.map { c -> findSentence(paras, c.st) ?: throw ApiException("Предложение не найдено в уроке — обновите урок") }
             app.backups.save(lang, Lesson(lesson.id, title), JSONArray(paras.toString()))
             js.forEachIndexed { i, j ->
-                val t = ch[i].second
+                val t = ch[i].text
+                val f = ch[i].fmt
+                if (f != null) { Fmt.put(j, t, f); return@forEachIndexed }      // own server: plain text + ranges
                 j.put("text", t)
                 // LingQ's own cleanText drops the bold markers (** __) and keeps the italic ones
                 j.put("cleanText", t.replace(Regex("\\*\\*|__"), ""))
             }
             app.api.saveParagraphs(lang, lesson.id, paras)
         }
-        for ((st, t) in ch) replaceSentence(sentById[st.id] ?: st, t, shownTranslation(st.id))
+        for (c in ch) replaceSentence(sentById[c.st.id] ?: c.st, c.text, shownTranslation(c.st.id), c.fmt)
     }
 
     /** Whether every word of tokens [from]..[to] of sentence [id] is bold. */
@@ -2072,6 +2133,29 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
         }
         if (a < 0 || e < 0) return
         val on = !isBold(id, from, to)
+        if (srvFmt) {
+            // own server: ranges, no stars. A legacy sentence is converted first; offsets move by the markers cut out before them.
+            val base = Fmt.sentenceFmt(s.text, s.fmt)
+            fun cut(off: Int): Int {
+                var n = 0
+                if (s.fmt == null) for (x in Sent.emphSpans(s.text)) n += maxOf(0, minOf(off, x.cs) - x.at) + maxOf(0, minOf(off, x.end) - x.ce)
+                return off - n
+            }
+            val fmt = Fmt.toggle(base.fmt, cut(a), cut(e), 'b')
+            boldBusy = true
+            AppLog.add("reader", "${if (on) "Жирный" else "Без жирного"}: предложение $id")
+            app.scope.launch {
+                try {
+                    writeSentence(s, base.plain, shownTranslation(id), fmt)
+                    app.say(if (on) "Выделено жирным" else "Жирный снят")
+                } catch (err: Throwable) {
+                    AppLog.error("reader", "Жирный", err)
+                    app.say("Не сохранилось: ${err.message ?: err}")
+                }
+                boldBusy = false
+            }
+            return
+        }
         val del = HashSet<Int>()
         var aa = a; var ee = e
         for (x in Sent.emphSpans(s.text)) {
@@ -2114,9 +2198,9 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
     }
 
     /** The edited sentence replaces the old one on screen; its word pins move with the words or are dropped. */
-    private fun replaceSentence(old: Sent, text: String, tr: String) {
+    private fun replaceSentence(old: Sent, text: String, tr: String, fmt: List<FmtRange>? = null) {
         val trs = HashMap(old.translations).apply { if (tr.isNotEmpty()) put(target, tr) }
-        val n = Sent(old.id, text, trs, old.lingqIndex, old.start, old.end, old.heading, old.aside)
+        val n = Sent(old.id, text, trs, old.lingqIndex, old.start, old.end, old.heading, old.aside, fmt)
         sentById[n.id] = n
         paragraphs = paragraphs?.map { p -> p.map { if (it.id == n.id) n else it } }
         sentences = sentences.map { if (it.id == n.id) n else it }
@@ -2232,8 +2316,38 @@ fun FullTextDialog(s: ReaderSession) {
 fun SentenceEditDialog(s: ReaderSession) {
     val id = s.editing ?: return
     val sent = s.sentences.firstOrNull { it.id == id } ?: return
-    var text by remember(id) { mutableStateOf(TextFieldValue(sent.text)) }
+    // own server: plain text + bold / italic ranges (no stars; a legacy sentence is converted); LingQ: stars in the text
+    val base = remember(id) { s.editBase(id) }
+    val srv = base != null
+    var text by remember(id) { mutableStateOf(TextFieldValue(base?.plain ?: sent.text)) }
+    var fmt by remember(id) { mutableStateOf(base?.fmt ?: emptyList()) }
     var tr by remember(id) { mutableStateOf(s.shownTranslation(id)) }
+    val styled = remember(fmt) {
+        VisualTransformation { ann ->
+            TransformedText(
+                buildAnnotatedString {
+                    append(ann.text)
+                    for (r in fmt) {
+                        val a = maxOf(0, r.a); val e = minOf(ann.text.length, r.e)
+                        if (e > a) addStyle(
+                            if (r.k == 'b') SpanStyle(fontWeight = FontWeight.Bold) else SpanStyle(fontStyle = FontStyle.Italic), a, e,
+                        )
+                    }
+                },
+                OffsetMapping.Identity,
+            )
+        }
+    }
+    /** Ж / К on the server: the selection (or the word under the cursor) gets / loses the style; the text stays. */
+    fun style(kind: Char) {
+        val t = text.text
+        var a = text.selection.min; var b = text.selection.max
+        if (a == b) {
+            while (a > 0 && t[a - 1].isLetterOrDigit()) a--
+            while (b < t.length && t[b].isLetterOrDigit()) b++
+        }
+        if (b > a) fmt = Fmt.toggle(fmt, a, b, kind)
+    }
     val at = s.sentences.indexOfFirst { it.id == id }
     val prev = s.sentences.getOrNull(at - 1)?.id
     val next = s.sentences.getOrNull(at + 1)?.id
@@ -2244,7 +2358,7 @@ fun SentenceEditDialog(s: ReaderSession) {
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.material3.FilledTonalIconButton(
-                    onClick = { s.saveEdit(id, text.text, tr, then = prev) },
+                    onClick = { s.saveEdit(id, text.text, tr, then = prev, fmt = if (srv) fmt else null) },
                     enabled = prev != null && !s.editSaving && text.text.isNotBlank(),
                 ) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Предыдущее предложение") }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -2255,7 +2369,7 @@ fun SentenceEditDialog(s: ReaderSession) {
                     )
                 }
                 androidx.compose.material3.FilledTonalIconButton(
-                    onClick = { s.saveEdit(id, text.text, tr, then = next) },
+                    onClick = { s.saveEdit(id, text.text, tr, then = next, fmt = if (srv) fmt else null) },
                     enabled = next != null && !s.editSaving && text.text.isNotBlank(),
                 ) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Следующее предложение") }
             }
@@ -2263,16 +2377,21 @@ fun SentenceEditDialog(s: ReaderSession) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { text = toggleEmphasis(text, 1) }, enabled = !s.editSaving) {
+                    OutlinedButton(onClick = { if (srv) style('b') else text = toggleEmphasis(text, 1) }, enabled = !s.editSaving) {
                         Text("Ж", fontWeight = FontWeight.Bold)
                     }
-                    OutlinedButton(onClick = { text = toggleEmphasis(text, 2) }, enabled = !s.editSaving) {
+                    OutlinedButton(onClick = { if (srv) style('i') else text = toggleEmphasis(text, 2) }, enabled = !s.editSaving) {
                         Text("К", fontStyle = FontStyle.Italic)
                     }
                 }
                 OutlinedTextField(
-                    text, { text = it }, Modifier.fillMaxWidth(), label = { Text("Предложение") },
-                    minLines = 2, enabled = !s.editSaving,
+                    text,
+                    { nv ->
+                        if (srv && nv.text != text.text) fmt = Fmt.remap(text.text, nv.text, fmt)
+                        text = nv
+                    },
+                    Modifier.fillMaxWidth(), label = { Text("Предложение") },
+                    minLines = 2, enabled = !s.editSaving, visualTransformation = if (srv) styled else VisualTransformation.None,
                 )
                 OutlinedTextField(
                     tr, { tr = it }, Modifier.fillMaxWidth(), label = { Text("Перевод") },
@@ -2288,7 +2407,7 @@ fun SentenceEditDialog(s: ReaderSession) {
             }
         },
         confirmButton = {
-            TextButton(onClick = { s.saveEdit(id, text.text, tr) }, enabled = !s.editSaving && text.text.isNotBlank()) {
+            TextButton(onClick = { s.saveEdit(id, text.text, tr, fmt = if (srv) fmt else null) }, enabled = !s.editSaving && text.text.isNotBlank()) {
                 if (s.editSaving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Сохранить")
             }
         },
