@@ -54,6 +54,11 @@ Replaces LingQ (switch «Источник уроков» in both apps; LingQ sta
 - Check: `npm run check:server` in web/; local test `web/scripts/srv-test.mjs` against `wrangler pages dev` (persist dir
   must be a path without spaces). Migration: `tools/migrate_lingq.py` (dry run, then `--apply`; map in `runs/migrate/map.json`).
 - Android PDF sync (`SrvFiles.kt`): the server is only ever deleted from `pdf/.pending_delete.json` (explicit user deletes).
+- Bold / italic of server lessons: sentence field `fmt` = `[[start, end, "b"|"i"], ...]` over the plain `text` (key present = text is
+  literal, no star parsing). No asterisks are stored for server lessons; stars only as interchange with the AI (toStars / fromStars).
+  LingQ lessons and old sentences without `fmt` keep the legacy `**` / `*` markup. Helpers: `web/src/reader/fmt.ts` = `Fmt.kt`.
+- EPUB pictures: `pics/<lang>_<id>.json` + `pics/<lang>_<id>/<i>.<ext>` in the file store, anchored to paragraphs by their first
+  letters (`web/src/bookpics.ts` = `BookPics.kt`).
 
 ## Android app (`android/`)
 
