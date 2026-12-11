@@ -150,11 +150,21 @@ object Fmt {
         return norm(out, len)
     }
 
+    /** Like [fromJson], but offsets relative to the trimmed text (the reader works with trimmed sentence texts). */
+    fun fromJsonTrimmed(o: JSONObject): List<FmtRange>? {
+        val raw = o.optString("text")
+        val lead = raw.length - raw.trimStart().length
+        val len = raw.trim().length
+        val f = fromJson(o) ?: return null
+        if (lead == 0) return norm(f, len)
+        return norm(f.map { FmtRange(it.a - lead, it.e - lead, it.k) }, len)
+    }
+
     /** Text of a sentence object for the AI / plain-text editing: ranges drawn as stars (server) or the stored text (LingQ). */
     fun starText(o: JSONObject, srv: Boolean): String {
         val t = o.optString("text").trim()
         if (!srv) return t
-        val f = fromJson(o) ?: return t
+        val f = fromJsonTrimmed(o) ?: return t
         return toStars(t, f)
     }
 

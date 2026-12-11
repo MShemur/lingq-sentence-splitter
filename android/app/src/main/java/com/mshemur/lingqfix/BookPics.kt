@@ -142,6 +142,10 @@ object BookPics {
 
     private fun key(lang: String, id: Int) = "${lang}_$id"
     private fun root(app: AppState) = File(app.ctx.filesDir, "pics")
+    /** Marker next to the local meta: the lesson's pictures are on the server (missing = push still to do). */
+    private fun pushedMark(app: AppState, k: String) = File(root(app), "$k.pushed")
+    /** Lessons whose push is running now (no second one from load()). */
+    private val pushing = HashSet<String>()
 
     private fun metaJson(pics: List<BookPic>, names: List<String>): JSONArray {
         val a = JSONArray()
@@ -166,13 +170,23 @@ object BookPics {
             val dir = File(root(app), k)
             dir.deleteRecursively(); dir.mkdirs()
             pics.forEachIndexed { i, p -> File(dir, names[i]).writeBytes(p.bytes ?: return@forEachIndexed) }
+            pushedMark(app, k).delete()
             File(root(app), "$k.json").writeText(metaJson(pics, names).toString())
         }
         synchronized(noPics) { noPics.remove(k) }
-        if (app.prefs.backend == "server" && app.prefs.srvToken.isNotBlank()) {
-            app.scope.launch {
-                try { push(app, k, pics, names) } catch (e: Throwable) { AppLog.error("srv", "картинки $k", e) }
-            }
+        if (app.prefs.backend == "server" && app.prefs.srvToken.isNotBlank()) startPush(app, k, pics, names)
+    }
+
+    /** Push in the background; the marker is set only after it worked (load() retries a missing one). */
+    private fun startPush(app: AppState, k: String, pics: List<BookPic>, names: List<String>) {
+        if (!synchronized(pushing) { pushing.add(k) }) return
+        app.scope.launch {
+            try {
+                push(app, k, pics, names)
+                withContext(Dispatchers.IO) { pushedMark(app, k).writeText("1") }
+            } catch (e: Throwable) {
+                AppLog.error("srv", "картинки $k", e)
+            } finally { synchronized(pushing) { pushing.remove(k) } }
         }
     }
 
@@ -233,6 +247,7 @@ object BookPics {
         withContext(Dispatchers.IO) {
             val arr = JSONArray(); got.forEach { arr.put(it) }
             File(root(app), "$k.json").writeText(arr.toString())
+            pushedMark(app, k).writeText("1")
         }
         return true
     }
@@ -243,8 +258,15 @@ object BookPics {
         val k = key(lang, lesson)
         return try {
             val local = withContext(Dispatchers.IO) { readLocal(app, k) }
-            if (local.isNotEmpty()) return local
             val server = app.prefs.backend == "server" && app.prefs.srvToken.isNotBlank()
+            if (local.isNotEmpty()) {
+                // an earlier push failed (no marker): do it again from the local files
+                if (server && !pushedMark(app, k).exists()) {
+                    val withBytes = withContext(Dispatchers.IO) { local.map { BookPic(it.ext, it.w, it.h, it.cap, it.before, it.after, bytes = it.file?.readBytes(), file = it.file) } }
+                    startPush(app, k, withBytes, withBytes.map { it.file?.name ?: "" })
+                }
+                return local
+            }
             if (!server || synchronized(noPics) { k in noPics }) return emptyList()
             if (!pull(app, k)) { synchronized(noPics) { noPics += k }; return emptyList() }
             withContext(Dispatchers.IO) { readLocal(app, k) }
