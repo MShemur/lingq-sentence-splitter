@@ -6,7 +6,7 @@ import type { Course, Lesson } from '../lingq'
 import * as gemini from '../gemini'
 import { courses, geminiFailed, say } from '../app'
 import { lang, prefs, prompt, useGemini } from '../settings'
-import { addReports, chunks, cleanText, countWords, EMPTY_REPORT, LINGQ_MAX_WORDS, markdownHeadings, reportText, spaceQuotes, splitLong, splitSentences } from './cleaner'
+import { addReports, chunks, cleanText, countWords, EMPTY_REPORT, LINGQ_MAX_WORDS, SRV_MAX_WORDS, markdownHeadings, reportText, spaceQuotes, splitLong, splitSentences } from './cleaner'
 import { fix, type Change } from './fixer'
 import { readFile } from './sources'
 import { fetchArticle, parseMarked } from './article'
@@ -600,7 +600,8 @@ export class ImportSession {
     const audio = this.pasteMode.value ? this.audio.value : null
     const audioFile = this.audioName.value.replace(/[^\p{L}\p{N}._ -]/gu, '_')
     // books and files: parts of the chosen size, never above LingQ's own limit (its parts would not be fixed)
-    const max = Math.min(Number(this.splitWords.value) || LINGQ_MAX_WORDS, LINGQ_MAX_WORDS)
+    // LingQ: about 6000 words per import; our server: parts as large as asked, up to SRV_MAX_WORDS
+    const max = Math.min(Number(this.splitWords.value) || LINGQ_MAX_WORDS, api.isServer() ? SRV_MAX_WORDS : LINGQ_MAX_WORDS)
     let jobs: Job[]
     if (audio) {
       // audio (podcast, recording): one lesson, however long; what does not fit into one import is added afterwards

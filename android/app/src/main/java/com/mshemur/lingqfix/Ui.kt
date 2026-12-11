@@ -1112,7 +1112,8 @@ private fun ImportScreen(state: AppState, s: ImportSession) {
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 s.course?.let { c ->
-                    OutlinedButton(onClick = { state.go(Screen.Lessons(state.lang, c, reader = true)) }) { Text("Открыть курс") }
+                    // the import screen is left: back from the course leads to the library (note 20261211-141014)
+                    OutlinedButton(onClick = { state.toRoot(); state.go(Screen.Lessons(state.lang, c, reader = true)) }) { Text("Открыть курс") }
                 }
                 TextButton(onClick = { s.newImport() }) { Text("Новый импорт") }
             }

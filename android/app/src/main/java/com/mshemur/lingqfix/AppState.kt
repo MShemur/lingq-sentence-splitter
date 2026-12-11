@@ -285,7 +285,9 @@ class AppState(val ctx: Context) {
     fun back(): Boolean = when {
         stack.size > 1 -> {
             val left = stack.removeAt(stack.lastIndex)
-            if (left is Screen.Reader) while (stack.size > 1 && stack.last() is Screen.Import) stack.removeAt(stack.lastIndex)
+            // a lesson or a course's lesson list opened out of the import screen (also: course deleted there) never
+            // returns to the import screen (note 20261211-141014)
+            if (left is Screen.Reader || left is Screen.Lessons) while (stack.size > 1 && stack.last() is Screen.Import) stack.removeAt(stack.lastIndex)
             AppLog.add("nav", "← ${screenName(stack.last())}"); true
         }
         history.isNotEmpty() -> {
@@ -1553,7 +1555,8 @@ class ImportSession(private val app: AppState) {
         val audio = if (pasteMode) audioUri else null
         val audioFile = audioName.replace(Regex("[^\\p{L}\\p{N}._ -]"), "_")
         val words = audioWords
-        // LingQ takes about 6000 words per import (more becomes several lessons, not fixed by us).
+        // LingQ takes about 6000 words per import (more becomes several lessons, not fixed by us); our server has no such
+        // limit: parts as large as asked, up to SRV_MAX_WORDS (one D1 row holds the lesson with its translations).
         // Audio (podcast, recording): ONE lesson however long: the first <= 5000 words are imported with the audio,
         // the rest is added to the lesson afterwards. Books / files: parts of the chosen size, below LingQ's limit.
         var rest = ""
@@ -1564,7 +1567,8 @@ class ImportSession(private val app: AppState) {
             rest = parts.drop(1).joinToString("\n\n")
             title to parts.firstOrNull().orEmpty()
         } else {
-            val max = minOf(splitWords.toIntOrNull()?.takeIf { it > 0 } ?: LINGQ_MAX_WORDS, LINGQ_MAX_WORDS)
+            val cap = if (app.api.isServer) SRV_MAX_WORDS else LINGQ_MAX_WORDS
+            val max = minOf(splitWords.toIntOrNull()?.takeIf { it > 0 } ?: LINGQ_MAX_WORDS, cap)
             selected().flatMap { (title, text, pics) ->
                 val parts = Sources.splitLong(text, max)
                 val taken = HashSet<BookPic>()

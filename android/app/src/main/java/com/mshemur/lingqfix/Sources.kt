@@ -375,6 +375,9 @@ object Epub {
 /** LingQ makes several lessons from one import above about this many words. */
 const val LINGQ_MAX_WORDS = 6000
 
+/** Our server: largest lesson part of an import (the lesson with its translations is one D1 row, at most 2 MB). */
+const val SRV_MAX_WORDS = 30000
+
 /** Sentences of a paragraph (LingQ's own split is not available for text added later; the fixer merges after it). */
 fun splitSentences(p: String): List<String> =
     Regex("[^.!?…]+(?:[.!?…]+[\"«»“”')\\]]*|$)\\s*").findAll(p).map { it.value.trim() }.filter { it.isNotEmpty() }.toList()

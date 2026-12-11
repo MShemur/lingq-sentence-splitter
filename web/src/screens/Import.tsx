@@ -8,7 +8,8 @@ import { Icon, type IconName } from '../icons'
 import { Chip, Dialog, IconButton, ListItem, Loading, Sheet, TopBar } from '../ui'
 import { lastImportCourse, planPair, planSmall, rememberImportCourse, type ImportSession, type MergeSeg } from '../importer/session'
 import { articleLink, bookmarkletCode } from '../importer/article'
-import { countWords } from '../importer/cleaner'
+import { countWords, LINGQ_MAX_WORDS, SRV_MAX_WORDS } from '../importer/cleaner'
+import { isServer } from '../lingq'
 import { wordsText } from '../stats'
 import { PdfPicker } from './PdfPicker'
 import { CheckBlock } from './CheckPicker'
@@ -225,7 +226,7 @@ export function ImportScreen({ s }: { s: ImportSession }) {
               {!(s.pasteMode.value && s.audio.value) && <div class="row split-row">
                 <span class="grow">Делить длинные тексты по</span>
                 <input class="num" inputMode="numeric" value={s.splitWords.value}
-                  onInput={(e) => { const v = (e.target as HTMLInputElement).value.replace(/\D/g, ''); s.splitWords.value = Number(v) > 6000 ? '6000' : v }} />
+                  onInput={(e) => { const v = (e.target as HTMLInputElement).value.replace(/\D/g, ''); const cap = isServer() ? SRV_MAX_WORDS : LINGQ_MAX_WORDS; s.splitWords.value = Number(v) > cap ? String(cap) : v }} />
                 <span>слов</span>
               </div>}
               {!s.finished.value && s.cleaning.value && <p class="hint small">Дождитесь конца очистки</p>}

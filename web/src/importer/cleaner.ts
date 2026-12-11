@@ -128,6 +128,8 @@ export function splitLong(text: string, maxWords: number): string[] {
  * one lesson with its audio).
  */
 export const LINGQ_MAX_WORDS = 6000
+/** Our server: largest lesson part of an import (the lesson with its translations is one D1 row, at most 2 MB). */
+export const SRV_MAX_WORDS = 30000
 
 /** Sentences of a paragraph (LingQ's own split is not available for text added later; the fixer merges after it). */
 export function splitSentences(p: string): string[] {
