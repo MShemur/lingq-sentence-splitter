@@ -57,6 +57,8 @@ class ChatSession(
      * out of the shown answer. Returns what was done, shown under the answer.
      */
     private val onMark: ((Boolean, List<Pair<String, String>>) -> String)? = null,
+    /** The AI makes whole sentences bold: "[[жирным: 3-7, 12]]" / "[[обычным: …]]" (sentence numbers 1..); like [onMark]. */
+    private val onBold: ((Boolean, List<Int>) -> String)? = null,
 ) {
     val messages = mutableStateListOf<Gemini.Msg>()
     var input by mutableStateOf("")
@@ -100,6 +102,25 @@ class ChatSession(
     /** The next answer comes from the light (fast) model: a dictated question wants a quick reply. */
     private var fastNext = false
 
+    private fun applyBold(a: String): String {
+        val f = onBold ?: return a
+        val re = Regex("""\[\[\s*(жирным|обычным)\s*:(.*?)]]""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+        val done = mutableListOf<String>()
+        re.findAll(a).forEach { m ->
+            val nums = mutableListOf<Int>()
+            Regex("""(\d+)\s*[-–—]\s*(\d+)|(\d+)""").findAll(m.groupValues[2]).forEach { r ->
+                val x = r.groupValues[1].toIntOrNull()
+                val y = r.groupValues[2].toIntOrNull()
+                if (x != null && y != null) { if (y >= x && y - x < 5000) nums += (x..y) }
+                else r.groupValues[3].toIntOrNull()?.let { nums += it }
+            }
+            if (nums.isNotEmpty()) done += f(m.groupValues[1].lowercase() == "жирным", nums)
+        }
+        if (done.isEmpty()) return re.replace(a, "").trimEnd()
+        AppLog.add("chat", "ИИ: " + done.joinToString("; "))
+        return re.replace(a, "").trimEnd() + "\n\n✓ " + done.joinToString("\n✓ ")
+    }
+
     private fun applyMarks(a: String): String {
         val f = onMark ?: return a
         val re = Regex("""\[\[\s*(отметить|снять)\s*:(.*?)]]""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
@@ -130,7 +151,7 @@ class ChatSession(
                 val history = messages.toList()
                 val llm = if (fast) app.geminiFast() else app.gemini()
                 val a = withContext(Dispatchers.IO) { llm.generate(system, history) }
-                messages.add(Gemini.Msg(false, applyMarks(a), llm.lastReasoning))
+                messages.add(Gemini.Msg(false, applyBold(applyMarks(a)), llm.lastReasoning))
             } catch (e: Throwable) {
                 error = e.message ?: e.toString()
                 app.geminiFailed(e) { retry() }

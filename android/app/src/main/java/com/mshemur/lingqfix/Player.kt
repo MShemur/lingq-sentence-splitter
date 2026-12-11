@@ -19,6 +19,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -457,59 +460,84 @@ private fun PodNoText(state: AppState, s: ReaderSession, ep: PodEpisode) {
             Spacer(Modifier.weight(1f))
             PlayerActions(s, onMarks = {})
         }
-        Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            PodArt(ep.cover, ep.title, Modifier.fillMaxWidth(0.8f).widthIn(max = 360.dp).padding(top = 8.dp), radius = 20.dp, elevation = 12.dp)
-            Text(
-                ep.title, Modifier.padding(top = 24.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
-            if (ep.feedTitle.isNotBlank()) Text(
-                ep.feedTitle,
-                Modifier.padding(top = 6.dp).clip(RoundedCornerShape(8.dp)).clickable {
-                    state.podcastTab().openFeed(Podcast(ep.feedTitle, "", ep.feedUrl, ep.cover))
-                }.padding(horizontal = 8.dp, vertical = 2.dp),
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
-            Surface(
-                modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        // A wide, low screen (tablet in landscape): cover left, title and «Run AI» right, so nothing needs scrolling.
+        // Otherwise the cover is limited by the height too, so the «Run AI» card stays on screen.
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val wide = maxWidth > maxHeight * 1.2f
+            if (wide) Row(
+                Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(28.dp),
             ) {
-                Column(
-                    Modifier.fillMaxWidth().padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Text(
-                        Pod.status.value.ifBlank { "Текст ещё не готов" },
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
-                    Button(
-                        onClick = { PodAi.run(state) },
-                        enabled = !busy,
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF2E7D5B), contentColor = Color.White,
-                            disabledContainerColor = Color(0xFF2E7D5B).copy(alpha = 0.6f), disabledContentColor = Color.White,
-                        ),
-                    ) {
-                        if (busy) {
-                            CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
-                            Spacer(Modifier.width(10.dp))
-                        }
-                        Text("✨ Run AI", style = MaterialTheme.typography.titleMedium)
-                    }
-                    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), strokeCap = StrokeCap.Round)
+                val side = minOf(maxHeight - 16.dp, maxWidth * 0.4f, 360.dp)
+                PodArt(ep.cover, ep.title, Modifier.size(side), radius = 20.dp, elevation = 12.dp)
+                Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                    Column(
+                        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) { PodInfo(state, ep, busy, 12.dp) }
                 }
+            } else Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                val side = minOf(maxWidth * 0.8f, 360.dp, maxHeight * 0.45f)
+                PodArt(ep.cover, ep.title, Modifier.padding(top = 8.dp).size(side), radius = 20.dp, elevation = 12.dp)
+                PodInfo(state, ep, busy, 24.dp)
             }
         }
         AudioBar(s)
+    }
+}
+
+/** Title, podcast (tap = its feed) and the «Run AI» card of [PodNoText]. */
+@Composable
+private fun ColumnScope.PodInfo(state: AppState, ep: PodEpisode, busy: Boolean, gap: Dp) {
+    Text(
+        ep.title, Modifier.padding(top = gap), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
+        textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
+    )
+    if (ep.feedTitle.isNotBlank()) Text(
+        ep.feedTitle,
+        Modifier.padding(top = 6.dp).clip(RoundedCornerShape(8.dp)).clickable {
+            state.podcastTab().openFeed(Podcast(ep.feedTitle, "", ep.feedUrl, ep.cover))
+        }.padding(horizontal = 8.dp, vertical = 2.dp),
+        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
+    )
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(top = gap),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text(
+                Pod.status.value.ifBlank { "Текст ещё не готов" },
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Button(
+                onClick = { PodAi.run(state) },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF2E7D5B), contentColor = Color.White,
+                    disabledContainerColor = Color(0xFF2E7D5B).copy(alpha = 0.6f), disabledContentColor = Color.White,
+                ),
+            ) {
+                if (busy) {
+                    CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                    Spacer(Modifier.width(10.dp))
+                }
+                Text("✨ Run AI", style = MaterialTheme.typography.titleMedium)
+            }
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), strokeCap = StrokeCap.Round)
+        }
     }
 }
 

@@ -296,6 +296,15 @@ private const val MARK_HELP = "\n\nТы можешь отмечать слова
     "Пиши слова ровно так, как они написаны в тексте, перевод — коротко, по смыслу в этом тексте. " +
     "Снять отметки: [[снять: слово; слово]]. Не пиши такие строки, если пользователь об этом не просил."
 
+/** For the chat about the text: how the AI makes whole sentences bold in the lesson (see [ChatSession] onBold). */
+private const val BOLD_HELP = "\n\nТы можешь выделять жирным целые предложения прямо в тексте урока — так же, как это " +
+    "делает пользователь кнопкой «Ж». Например: в интервью выделить все вопросы и реплики журналиста, чтобы текст читался " +
+    "как в газете; выделить заголовки; реплики одного героя. Каждое предложение в тексте урока выше начинается со " +
+    "служебного номера ⟦n⟧. Когда пользователь просит выделить жирным (или снять жирный), прочитай весь текст, сам определи " +
+    "нужные предложения по смыслу и добавь в конце ответа отдельную строку: [[жирным: 3-7, 12, 15-18]] — номера и " +
+    "диапазоны номеров. Снять жирный: [[обычным: 3-7, 12]]. В ответе коротко скажи, что выделил. Номера ⟦n⟧ служебные: " +
+    "не показывай их пользователю без надобности. Не пиши такие строки, если пользователь об этом не просил."
+
 /** Several words of one sentence selected together: tokens [from]..[to]. */
 data class Phrase(val sent: Int, val from: Int, val to: Int, val text: String)
 
@@ -1650,9 +1659,50 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
     // --- chat with Gemini ---
 
     fun chatText() {
-        val text = paragraphs.orEmpty().joinToString("\n\n") { p -> p.joinToString(" ") { it.plain } }
-        val sys = Prompts.fill(app.prefs.promptChatText, "lang" to lang, "target" to target, "text" to text) + markedForAi() + MARK_HELP
-        app.go(Screen.Chat(ChatSession(app, "Чат о тексте", sys, title, wholeText = true, onMark = ::markFromAi)))
+        // every sentence with its number ⟦n⟧ (1-based in [sentences]): the AI names sentences by it to make them bold
+        val num = HashMap<Int, Int>().apply { sentences.forEachIndexed { i, st -> put(st.id, i + 1) } }
+        val text = paragraphs.orEmpty().joinToString("\n\n") { p ->
+            p.joinToString(" ") { st -> num[st.id]?.let { "⟦$it⟧ " }.orEmpty() + st.plain }
+        }
+        val sys = Prompts.fill(app.prefs.promptChatText, "lang" to lang, "target" to target, "text" to text) + markedForAi() +
+            MARK_HELP + (if (isPod) "" else BOLD_HELP)
+        app.go(Screen.Chat(ChatSession(
+            app, "Чат о тексте", sys, title, wholeText = true, onMark = ::markFromAi, onBold = if (isPod) null else ::boldFromAi,
+        )))
+    }
+
+    /**
+     * From the chat about the text: whole sentences (numbers 1.. as in the chat's text) made bold, or plain again
+     * ([on] false); all saved in one write. Returns what is being done (shown under the answer).
+     */
+    fun boldFromAi(on: Boolean, nums: List<Int>): String {
+        if (isPod) return "Расшифровку подкаста пока нельзя править"
+        if (boldBusy) return "Жирный: подождите, сохраняю предыдущее"
+        val ch = nums.distinct().sorted().mapNotNull { sentences.getOrNull(it - 1) }
+            .mapNotNull { st -> boldWhole(st.text, on).takeIf { it != st.text }?.let { st to it } }
+        val what = if (on) "Жирным" else "Без жирного"
+        if (ch.isEmpty()) return "$what: менять нечего"
+        boldBusy = true
+        AppLog.add("reader", "$what из чата: ${ch.size} предл.")
+        app.scope.launch {
+            try {
+                writeTexts(ch)
+                app.say(if (on) "Выделено жирным: ${ch.size}" else "Жирный снят: ${ch.size}")
+            } catch (err: Throwable) {
+                AppLog.error("reader", "Жирный из чата", err)
+                app.sayLong("Не сохранилось: ${err.message ?: err}")
+            }
+            boldBusy = false
+        }
+        return "$what: предложений ${ch.size}"
+    }
+
+    /** The whole sentence bold (**…**) or without bold; italic stays (*** keeps one star each side). */
+    private fun boldWhole(t: String, on: Boolean): String {
+        val del = HashSet<Int>()
+        for (x in Sent.emphSpans(t)) if (x.mk.length > 1) for (k in 0 until 2) { del += x.at + k; del += x.end - 1 - k }
+        val plain = buildString { for (k in t.indices) if (k !in del) append(t[k]) }.trim()
+        return if (on && plain.isNotEmpty()) "**$plain**" else plain
     }
 
     /**
@@ -1908,18 +1958,20 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
      * Writes the new text (and translation) of sentence [id] into the lesson on LingQ: the lesson is read again,
      * a backup is kept on the phone, only this sentence is changed, the structure is saved as is.
      */
-    fun saveEdit(id: Int, text: String, translation: String) {
+    /** Saves the sentence; [then] (the previous / next sentence) opens in the window afterwards instead of closing it. */
+    fun saveEdit(id: Int, text: String, translation: String, then: Int? = null) {
         val s = sentById[id] ?: return
         val newText = text.trim().replace(Regex("\\s+"), " ")
         val newTr = translation.trim()
         if (newText.isEmpty()) { editError = "Предложение не может быть пустым"; return }
-        if (newText == s.text && newTr == shownTranslation(id)) { editing = null; return }
+        fun next() { editing = then; if (then != null) jumpTo(then) }
+        if (newText == s.text && newTr == shownTranslation(id)) { next(); return }
         editSaving = true; editError = null
         AppLog.add("reader", "Правка предложения $id")
         app.scope.launch {
             try {
                 writeSentence(s, newText, newTr)
-                editing = null
+                next()
                 app.say("Предложение сохранено")
             } catch (e: Throwable) {
                 AppLog.error("reader", "Правка предложения $id", e)
@@ -1965,6 +2017,33 @@ class ReaderSession(val app: AppState, val lang: String, val lesson: Lesson, sta
             app.api.saveParagraphs(lang, lesson.id, paras)
         }
         replaceSentence(s, newText, newTr)
+    }
+
+    /** Several sentences get new texts (translations stay) in one write: one backup, one save. */
+    private suspend fun writeTexts(ch: List<Pair<Sent, String>>) {
+        if (isPod) throw ApiException("Расшифровку подкаста пока нельзя править")
+        val b = localBook
+        if (b != null) {
+            val want = ch.associate { (st, t) -> st.id to (st.text to t) }
+            withContext(Dispatchers.IO) {
+                val paras = PdfBooks.readSentences(app.ctx, b)
+                var k = 0
+                val out = paras.map { p -> p.map { t -> want[k++]?.takeIf { it.first == t }?.second ?: t } }
+                PdfBooks.writeSentences(app.ctx, b, out)
+            }
+        } else withContext(Dispatchers.IO) {
+            val paras = app.api.editor(lang, lesson.id)
+            val js = ch.map { (st, _) -> findSentence(paras, st) ?: throw ApiException("Предложение не найдено в уроке — обновите урок") }
+            app.backups.save(lang, Lesson(lesson.id, title), JSONArray(paras.toString()))
+            js.forEachIndexed { i, j ->
+                val t = ch[i].second
+                j.put("text", t)
+                // LingQ's own cleanText drops the bold markers (** __) and keeps the italic ones
+                j.put("cleanText", t.replace(Regex("\\*\\*|__"), ""))
+            }
+            app.api.saveParagraphs(lang, lesson.id, paras)
+        }
+        for ((st, t) in ch) replaceSentence(sentById[st.id] ?: st, t, shownTranslation(st.id))
     }
 
     /** Whether every word of tokens [from]..[to] of sentence [id] is bold. */
@@ -2152,10 +2231,32 @@ fun SentenceEditDialog(s: ReaderSession) {
     val sent = s.sentences.firstOrNull { it.id == id } ?: return
     var text by remember(id) { mutableStateOf(TextFieldValue(sent.text)) }
     var tr by remember(id) { mutableStateOf(s.shownTranslation(id)) }
+    val at = s.sentences.indexOfFirst { it.id == id }
+    val prev = s.sentences.getOrNull(at - 1)?.id
+    val next = s.sentences.getOrNull(at + 1)?.id
     androidx.compose.material3.AlertDialog(
         onDismissRequest = { if (!s.editSaving) s.editing = null },
         icon = { Icon(Icons.Filled.Edit, contentDescription = null) },
-        title = { Text("Исправить предложение") },
+        // arrows at the sides: save this sentence (if changed) and go on to the previous / next one
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.FilledTonalIconButton(
+                    onClick = { s.saveEdit(id, text.text, tr, then = prev) },
+                    enabled = prev != null && !s.editSaving && text.text.isNotBlank(),
+                ) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Предыдущее предложение") }
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Исправить предложение", textAlign = TextAlign.Center)
+                    if (at >= 0) Text(
+                        "${at + 1} из ${s.sentences.size}",
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                androidx.compose.material3.FilledTonalIconButton(
+                    onClick = { s.saveEdit(id, text.text, tr, then = next) },
+                    enabled = next != null && !s.editSaving && text.text.isNotBlank(),
+                ) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Следующее предложение") }
+            }
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2177,7 +2278,7 @@ fun SentenceEditDialog(s: ReaderSession) {
                 Text(
                     (if (s.local) "Изменения сохранятся в книге на телефоне. "
                     else "Изменения сохранятся в уроке (копия урока до правки — в «Резервных копиях»). ") +
-                        "Переводы слов этого предложения сбросятся, если изменить текст.",
+                        "Переводы слов этого предложения сбросятся, если изменить текст. Стрелки вверху сохраняют и переходят к соседнему.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 s.editError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
