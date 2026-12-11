@@ -463,13 +463,15 @@ private fun PodNoText(state: AppState, s: ReaderSession, ep: PodEpisode) {
         // A wide, low screen (tablet in landscape): cover left, title and «Run AI» right, so nothing needs scrolling.
         // Otherwise the cover is limited by the height too, so the «Run AI» card stays on screen.
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val wide = maxWidth > maxHeight * 1.2f
+            val w = maxWidth
+            val h = maxHeight
+            val wide = w > h * 1.2f
             if (wide) Row(
                 Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(28.dp),
             ) {
-                val side = minOf(maxHeight - 16.dp, maxWidth * 0.4f, 360.dp)
+                val side = minOf(h - 16.dp, w * 0.4f, 360.dp)
                 PodArt(ep.cover, ep.title, Modifier.size(side), radius = 20.dp, elevation = 12.dp)
                 Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                     Column(
@@ -481,7 +483,7 @@ private fun PodNoText(state: AppState, s: ReaderSession, ep: PodEpisode) {
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                val side = minOf(maxWidth * 0.8f, 360.dp, maxHeight * 0.45f)
+                val side = minOf(w * 0.8f, 360.dp, h * 0.45f)
                 PodArt(ep.cover, ep.title, Modifier.padding(top = 8.dp).size(side), radius = 20.dp, elevation = 12.dp)
                 PodInfo(state, ep, busy, 24.dp)
             }
